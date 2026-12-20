@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import Sparkle
 
 /// AppKit gives us a cold file open before didFinishLaunching. Keep the request
 /// until the traffic window exists, including when SwiftUI creates it later.
@@ -191,11 +192,40 @@ final class MittenLaunch: NSObject, ObservableObject, NSApplicationDelegate {
         if !preview && developerToolsPanel == nil { refreshDeveloperTools() }
     }
 
+    private var updateController: SPUStandardUpdaterController?
+    @Published private(set) var canCheckForUpdates = false
+    @Published private(set) var automaticChecks = false
+
+    func checkForUpdates() {
+        guard canCheckForUpdates else { return }
+        updateController?.checkForUpdates(nil)
+    }
+
+    func setAutomaticChecks(_ enabled: Bool) {
+        updateController?.updater.automaticallyChecksForUpdates = enabled
+    }
+
+    private func startUpdates() {
+        guard !preview, Bundle.main.bundleIdentifier == "com.hedworth.Mitten",
+              NSClassFromString("XCTestCase") == nil, updateController == nil else { return }
+        let controller = SPUStandardUpdaterController(startingUpdater: false,
+                                                      updaterDelegate: nil, userDriverDelegate: nil)
+        do {
+            try controller.updater.start()
+            updateController = controller
+            controller.updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheckForUpdates)
+            controller.updater.publisher(for: \.automaticallyChecksForUpdates).assign(to: &$automaticChecks)
+        } catch {
+            NSLog("Could not start Mitten updates: %@", error.localizedDescription)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !preview { ConfiguredTerminalLaunch.reapStaleRuns() }
         // Launch Services sends oapp for an ordinary launch. SwiftUI may create the
         // inspector before this callback, including when the launch is for a document.
         let event = NSAppleEventManager.shared().currentAppleEvent
+        startUpdates()
         finishLaunching(openApplication: event?.eventClass == kCoreEventClass && event?.eventID == kAEOpenApplication)
     }
 

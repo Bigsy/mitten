@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ABCC00000000000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = ABCC00000000000000000002 /* Sparkle */; };
 		0B5700000000000000000004 /* orbstack_relay.py in Resources */ = {isa = PBXBuildFile; fileRef = 0B5700000000000000000003 /* orbstack_relay.py */; };
 		0E5E00000000000000000002 /* mitten_all_apps.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000001 /* mitten_all_apps.py */; };
 		0E5E00000000000000000004 /* mitten_bodies.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000003 /* mitten_bodies.py */; };
@@ -95,6 +96,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ABCC00000000000000000001 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -181,6 +183,7 @@
 				5C0000000000000000000001 /* Mitten */,
 			);
 			name = Mitten;
+			packageProductDependencies = (ABCC00000000000000000002 /* Sparkle */,);
 			productName = Mitten;
 			productReference = 100000000000000000000014 /* Mitten.app */;
 			productType = "com.apple.product-type.application";
@@ -230,6 +233,7 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 100000000000000000000016 /* Products */;
 			projectDirPath = "";
+			packageReferences = (ABCC00000000000000000003 /* Sparkle */,);
 			projectRoot = "";
 			targets = (
 				100000000000000000000002 /* Mitten */,
@@ -350,7 +354,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
@@ -372,7 +376,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
@@ -395,6 +399,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Mitten/App/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				OTHER_LDFLAGS = "$(inherited) -liconv";
 				PRODUCT_BUNDLE_IDENTIFIER = com.hedworth.Mitten.Debug;
 				PRODUCT_NAME = Mitten;
@@ -412,6 +417,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Mitten/App/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				OTHER_LDFLAGS = "$(inherited) -liconv";
 				PRODUCT_BUNDLE_IDENTIFIER = com.hedworth.Mitten;
 				PRODUCT_NAME = Mitten;
@@ -478,6 +484,17 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+		ABCC00000000000000000003 /* Sparkle */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {kind = exactVersion; version = 2.10.1;};
+		};
+		ABCC00000000000000000002 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ABCC00000000000000000003 /* Sparkle */;
+			productName = Sparkle;
+		};
 	};
 	rootObject = 100000000000000000000001 /* Project object */;
 }

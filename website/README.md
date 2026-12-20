@@ -36,7 +36,7 @@ Pass a staged `index.html` path as the final argument to test the packaged files
 ## Before publication
 
 - Check the feature list, CLI status, system requirements and privacy wording against the release build and [README](../README.md).
-- **Download for Mac** and the FAQ link to [GitHub’s releases page](https://github.com/Bigsy/mitten/releases). After each release, test both links while signed out and verify the DMG and ZIP against their SHA-256 checksums.
+- **Download for Mac** and the FAQ link to the current beta on GitHub. For each release, update both links, the beta label and the root README download link. Test both links while signed out and verify the DMG and ZIP against their SHA-256 checksums.
 - Keep the demo available alongside the download. Remove `noindex` when the site should be discoverable. Publish only the site files and assets after the owner approves launch.
 
 ## GitHub Pages

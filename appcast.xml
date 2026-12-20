@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Mitten</title>
+    <item>
+      <title>Mitten v0.1.0-beta.2</title>
+      <pubDate>Sun, 20 Dec 2026 13:11:56 GMT</pubDate>
+      <link>https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2</link>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>0.1.0-beta.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/Bigsy/mitten/releases/download/v0.1.0-beta.2/Mitten-v0.1.0-beta.2-macos-arm64.zip" length="65955404" type="application/octet-stream" sparkle:edSignature="4+1TMFzZKpNz3gzj/Ia1yCTdUcTq2AqNW1aAnSHixkhKM16g/u4Cn24a+IzGoOmwOXFblkJNyuI7OgGJRITCAA=="></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: +LC9Tk4L3kmZjLaCJUo3VbVxltpSKFS4nnJk3K9J1bCFv4zuvAsDeBsdood6LRDZQMrJStJ3twwRF66Z3lHpAQ==
+length: 1197
+-->

@@ -6,7 +6,7 @@ Mitten is a native HTTP and HTTPS debugger for macOS. Click an app’s window to
 
 Apple Silicon · macOS 26 or later · Public beta
 
-[Download the beta and checksums](https://github.com/Bigsy/mitten/releases) · [Build from source](#building-from-source) · [Privacy and removal](docs/privacy.md)
+[Download Beta 2 and checksums](https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2) · [Build from source](#building-from-source) · [Privacy and removal](docs/privacy.md)
 
 ![Mitten showing two POST requests to the Parcel orders API. The first returned 422 with “quantity must be positive”. The replay returned 201.](Artwork/parcel-inspector.png)
 
@@ -29,6 +29,7 @@ For a local server or a private OrbStack Compose service, use a [Local Project S
 
 This list describes the [current source build](#building-from-source). Check the [release notes](https://github.com/Bigsy/mitten/releases) for features in the latest download.
 
+- Choose **Mitten → Check for Updates…** or turn on **Automatically Check for Updates** for daily checks. You choose when to install and restart. See [how updates work](docs/updates.md).
 - Use the disclosure arrows in the sidebar to expand or collapse **Pinned**, **Apps** and **Domains** independently. Pinned and Apps start open. Domains starts closed.
 - Test a Java request through a live Proxy Listener. In **Capture Setup → Client Setup**, choose **Java / Clojure**, enter an HTTPS origin and [copy the command](docs/proxy-listener.md#test-java) to run with JDK 21. Choose [Java Trust Store…](docs/proxy-listener.md#use-a-temporary-java-trust-store) to set up HTTPS trust for an existing test JVM.
 - Right-click a traffic heading and choose [**Add Custom Column…**](docs/inspector.md#custom-traffic-columns) to show up to eight named values from headers, query parameters or JSON paths. JSON columns require complete text up to 256 KiB per body.

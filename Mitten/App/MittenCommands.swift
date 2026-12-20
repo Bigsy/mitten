@@ -18,6 +18,13 @@ struct MittenCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
+            if !preview && Bundle.main.bundleIdentifier == "com.hedworth.Mitten" {
+                Button("Check for Updates…") { launch.checkForUpdates() }
+                    .disabled(!launch.canCheckForUpdates)
+                Toggle("Automatically Check for Updates", isOn: Binding(
+                    get: { launch.automaticChecks }, set: launch.setAutomaticChecks))
+                    .disabled(!launch.canCheckForUpdates)
+            }
             Divider()
             Button(launch.installedTools.contains(.cli) ? "Manage Command Line Tool…" : "Install Command Line Tool…") {
                 launch.presentDeveloperTools(.cli)

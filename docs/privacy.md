@@ -2,6 +2,10 @@
 
 Mitten runs the inspector and capture engine on your Mac. It has no account or telemetry. Start with the [offline Parcel sample](../README.md#mitten) to explore the interface without routing traffic.
 
+## Update checks
+
+Release builds contact GitHub when you choose **Check for Updates…** or opt into daily checks. GitHub receives ordinary request details such as your IP address and the app version. Sparkle system profiling is off. Mitten does not send captured traffic with the check. Turn off **Mitten → Automatically Check for Updates** to stop scheduled checks.
+
 ## Choose what to capture
 
 - **All Apps** routes eligible connections from multiple apps. For HTTPS, an opaque tunnel can reveal endpoints, timing and byte counts. A table filter only changes the view. It does not limit collection.
