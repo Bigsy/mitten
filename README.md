@@ -6,7 +6,7 @@ Mitten is a native HTTP and HTTPS debugger for macOS. Click an app’s window to
 
 Apple Silicon · macOS 26 or later · Public beta
 
-[Try the interactive demo](https://bigsy.github.io/mitten/#demo) · [Download Beta 2 and checksums](https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2) · [Build from source](#building-from-source) · [Privacy and removal](docs/privacy.md)
+[Try the interactive demo](https://mitten.top/#demo) · [Download Beta 2 and checksums](https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2) · [Build from source](#building-from-source) · [Privacy and removal](docs/privacy.md)
 
 ![Mitten showing two POST requests to the Parcel orders API. The first returned 422 with “quantity must be positive”. The replay returned 201.](Artwork/parcel-inspector.png)
 

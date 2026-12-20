@@ -41,7 +41,7 @@ Pass a staged `index.html` path as the final argument to test the packaged files
 
 ## GitHub Pages
 
-The [live website](https://bigsy.github.io/mitten/) uses GitHub Pages. The [Mitten website workflow](../.github/workflows/website.yml) runs manually. A normal push never deploys the site.
+The [live website](https://mitten.top/) uses GitHub Pages. The [Mitten website workflow](../.github/workflows/website.yml) runs manually. A normal push never deploys the site. GitHub Pages settings define the custom domain and enforce HTTPS. Keep the apex and www DNS records pointed directly at GitHub Pages.
 
 - **Review a build.** In Actions → Mitten website → Run workflow, leave the publish box unchecked. Download the `github-pages` artifact and extract its `artifact.tar` to preview the site. When adding files, update the public file list in the workflow.
 - **Publish at launch.** Set Settings → Pages → Source to **GitHub Actions**. Run the workflow on `main` with **Publish the website publicly on GitHub Pages** checked. The deployment job links to the published site.
