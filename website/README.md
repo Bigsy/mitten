@@ -33,15 +33,15 @@ NODE_PATH="$tools/node_modules" node Tests/website-demo.cjs
 
 Pass a staged `index.html` path as the final argument to test the packaged files.
 
-## Before publication
+## Release checklist
 
 - Check the feature list, CLI status, system requirements and privacy wording against the release build and [README](../README.md).
-- **Download for Mac** and the FAQ link to the current beta on GitHub. For each release, update both links, the beta label and the root README download link. Test both links while signed out and verify the DMG and ZIP against their SHA-256 checksums.
-- Keep the demo available alongside the download. Remove `noindex` when the site should be discoverable. Publish only the site files and assets after the owner approves launch.
+- **Download for Mac** and the FAQ link to the current beta on GitHub. For each release, update both links, the beta label, the expected release in Tests/website-demo.cjs and the root README download link. Test both links while signed out and verify the DMG and ZIP against their SHA-256 checksums.
+- Keep the demo available alongside the download. Check the 1200 × 630 social preview in assets/social.png against the current page. Publish only the site files and assets after the owner approves launch.
 
 ## GitHub Pages
 
-The [Mitten website workflow](../.github/workflows/website.yml) runs manually. A normal push never deploys the site.
+The [live website](https://bigsy.github.io/mitten/) uses GitHub Pages. The [Mitten website workflow](../.github/workflows/website.yml) runs manually. A normal push never deploys the site.
 
 - **Review a build.** In Actions → Mitten website → Run workflow, leave the publish box unchecked. Download the `github-pages` artifact and extract its `artifact.tar` to preview the site. When adding files, update the public file list in the workflow.
 - **Publish at launch.** Set Settings → Pages → Source to **GitHub Actions**. Run the workflow on `main` with **Publish the website publicly on GitHub Pages** checked. The deployment job links to the published site.

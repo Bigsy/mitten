@@ -3,7 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://bigsy.github.io/mitten/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://bigsy.github.io/mitten/">
+  <meta property="og:title" content="Mitten — HTTPS debugging for Mac">
+  <meta property="og:description" content="Inspect a failed request, fix the payload and compare the retry. Try the interactive demo in your browser.">
+  <meta property="og:image" content="https://bigsy.github.io/mitten/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mitten’s kitten peeks over the traffic inspector showing a sample capture.">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="description" content="Mitten is an HTTP and HTTPS debugging proxy for Mac. Try saved filters, inspect a failed request and compare the retry in an interactive browser demo.">
   <title>Mitten — HTTPS debugging for Mac</title>
   <link rel="icon" href="assets/mitten.svg">
@@ -50,11 +59,11 @@
       <h1 id="headline">Get your <span>mitts<svg viewBox="0 0 210 16" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 12Q96-7 203 6Q211 7 208 10Q109 5 7 16Q-2 17 3 12"/></svg></span> on<br>HTTPS traffic.</h1>
       <p>A native debugging proxy for macOS. Find a failed request, inspect the payload and replay it with a fix.</p>
       <div class="actions">
-        <a href="#demo" class="cta"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3l10 6q1.6 1 0 2l-10 6Q5 18 5 16.2Z" fill="currentColor"/></svg>Try the demo</a>
         <a class="download" href="https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2" aria-describedby="requirements">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
           Download for Mac
         </a>
+        <a href="#demo" class="try-demo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3l10 6q1.6 1 0 2l-10 6Q5 18 5 16.2Z" fill="currentColor"/></svg>Try the demo</a>
       </div>
       <small id="requirements">Apple silicon · macOS 26 or later · Public beta 2</small>
       <div class="scene" aria-hidden="true">
@@ -140,17 +149,32 @@
         <article>
           <svg><use href="#search"/></svg>
           <h3>Inspect the payload</h3>
-          <p>Search headers and body previews, trace a field through nested JSON, or inspect an upload in hex. Add a note to the request.</p>
+          <p>Spot GraphQL errors even when the server returns 200. Trace an ID across headers, request bodies and WebSocket messages.</p>
         </article>
         <article>
           <svg><use href="#replay-icon"/></svg>
           <h3>Edit and replay</h3>
-          <p>Change a request and compare the responses side by side. Start fresh from a Postman collection or an OpenAPI description, or copy as cURL.</p>
+          <p>Edit a request and resend it. Compare JSON responses by path and ignore fields that change on every run, like timestamps.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><path d="M3 3v18h18M6 6h5m-1 4h6m-2 4h7m-4 4h3"/></svg>
+          <h3>Track down a delay</h3>
+          <p>Click a request’s duration to open its timing waterfall. See how long it took to connect, wait for the server and download the response.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><path d="M3 7h18l-4-4M21 17H3l4 4M7 12h2m3 0h2m3 0h2"/></svg>
+          <h3>Follow a live stream</h3>
+          <p>Watch server-sent events and newline-delimited JSON arrive. Search WebSocket messages in both directions or pause the next one to edit it.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><path d="M3 6h10m4 0h4M3 12h3m4 0h11M3 18h10m4 0h4"/><circle cx="15" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>
+          <h3>Test a flaky connection</h3>
+          <p>Add latency, limit bandwidth or fail the first two requests. Watch how your app retries when the connection recovers.</p>
         </article>
         <article>
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg>
           <h3>Pause and mock</h3>
-          <p>Set a breakpoint to change a request in flight. Replay a saved response with a delay to test timeouts, or route traffic to another server with Map Remote.</p>
+          <p>Pause a request at a breakpoint, return a saved response or set a rewrite rule to change a header automatically.</p>
         </article>
         <article>
           <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
@@ -168,7 +192,7 @@
     <section id="cli" class="section">
       <div>
         <h2>From the terminal</h2>
-        <p>The current build includes a CLI and an optional skill for coding agents. Install either from the Mitten menu.</p>
+        <p>Install the CLI or the coding agent skill from the Mitten menu. Give an agent access to one host in a saved capture with a separate five-minute grant.</p>
         <img src="assets/sleeping.webp" alt="The Mitten kitten taking a nap" width="240" height="160" loading="lazy">
       </div>
       <div>
@@ -184,6 +208,7 @@
       <div>
         <details><summary>Which Macs can run Mitten?</summary><p>Mitten runs on Apple silicon Macs with macOS 26 or later. You can try the sample above in a browser on any platform.</p></details>
         <details id="roadmap"><summary>How do I install Mitten?</summary><p>Download the DMG from the <a href="https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2">Beta 2 release page</a>. Open the disk image and drag Mitten into Applications. You can also find a ZIP and SHA-256 checksums under <strong>Assets</strong>.</p></details>
+        <details><summary>How do I get updates?</summary><p>In Beta 2 or later, choose <strong>Mitten → Check for Updates…</strong> or turn on <strong>Automatically Check for Updates</strong> for daily checks. Mitten checks GitHub for signed releases, including betas. You choose when to install and restart. If you have Beta 1, download Beta 2 manually once.</p></details>
         <details><summary>Can I save my filters?</summary><p>Use the bookmark beside the search field to save a query by name. The Mac app stores filters locally and lets you import and export them as plain-text JSON. The demo keeps your filters, notes and replay in this tab until you reset or reload.</p></details>
         <details><summary>How do I capture traffic?</summary><p>All Apps uses a macOS Network Extension on ports 80, 443, 8080 and 8443. For a single client, start a standalone Proxy Listener without the extension. Open Capture Setup to check routing, configure the client and test its connection.</p></details>
         <details><summary>How does HTTPS inspection work?</summary><p>By default you see the connection endpoints and byte counts. To inspect content, trust Mitten’s local certificate authority, approve an app, executable or exact host, and make a new connection. The Proxy Listener uses exact host approvals.</p></details>

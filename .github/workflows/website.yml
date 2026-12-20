@@ -37,7 +37,7 @@ jobs:
           fi
           mkdir -p _site/assets
           cp website/{index.html,style.css,demo.css,theme.js,filters.js,demo.js} _site/
-          cp website/assets/{kitten.webp,sleeping.webp,mitten.svg,yarn.svg,paper.svg} _site/assets/
+          cp website/assets/{kitten.webp,sleeping.webp,social.png,mitten.svg,yarn.svg,paper.svg} _site/assets/
           cp website/assets/{bricolage-grotesque,dm-sans}{.woff2,-LICENSE.txt} _site/assets/
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

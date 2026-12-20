@@ -625,7 +625,7 @@ byId('toggle').onclick = () => {
 };
 byId('reset').onclick = reset;
 byId('try-filter').onclick = () => revealOrder('method:POST status:4xx');
-document.querySelector('.cta').onclick = () => revealOrder('');
+document.querySelector('.try-demo').onclick = () => revealOrder('');
 compact.addEventListener('change', () => setSidebar(!compact.matches));
 new ResizeObserver(updateQuickFilters).observe(byId('types'));
 

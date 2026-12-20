@@ -67,7 +67,7 @@ nav { gap: clamp(22px, 3vw, 44px); font-size: 16px }
 #theme svg { display: block; margin: auto; width: 21px; height: 21px }
 #theme:hover { color: var(--hover); border-color: currentColor }
 [data-theme="dark"] #theme .moon, [data-theme="light"] #theme .sun { display: none }
-.github, .cta { border-radius: 13px; font-weight: 720 }
+.github, .download { border-radius: 13px; font-weight: 720 }
 .github { color: var(--paper); background: var(--ink); padding: 12px 18px }
 .github:hover { background: var(--github-hover); color: var(--paper) }
 .up { transform: rotate(-90deg) }
@@ -81,14 +81,14 @@ p { line-height: 1.55; color: var(--copy); font-size: 17px }
 .intro p { font-size: clamp(17px, 1.55vw, 20px); margin-top: 22px; max-width: min(27em, 51%); text-wrap: pretty }
 .actions { gap: 16px; margin-top: 32px; font-size: 17px }
 .actions a { font-weight: 700 }
-.cta { color: #24201f; background: #ff881a; padding: 17px 25px; box-shadow: inset 0 -2px 0 #98370030 }
-.cta svg { width: 18px }
-.cta:hover { transform: translateY(-2px); color: #24201f; background: #ff9d36 }
-.download {
+.download { color: #24201f; background: #ff881a; padding: 17px 25px; box-shadow: inset 0 -2px 0 #98370030 }
+.download svg { width: 18px }
+.download:hover { transform: translateY(-2px); color: #24201f; background: #ff9d36 }
+.try-demo {
   align-self: stretch; justify-content: center; padding-inline: 20px; border-radius: 13px;
   border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
 }
-.download:hover { border-color: currentColor }
+.try-demo:hover { border-color: currentColor }
 #requirements { display: block; margin-top: 13px; color: var(--copy); font-size: 14px }
 .scene {
   z-index: 1; position: absolute; width: 45%; aspect-ratio: 1;
@@ -145,8 +145,8 @@ footer .brand { font-size: 28px }
   .wrap { width: 92% }
   .grid { grid-template-columns: repeat(2, 1fr) }
   .actions { gap: 12px; font-size: 16px }
-  .cta { padding: 15px 18px }
-  .download { padding-inline: 13px }
+  .download { padding: 15px 18px }
+  .try-demo { padding-inline: 13px }
   .intro p { max-width: 53% }
   h1 { font-size: 6.65vw }
 }
@@ -167,7 +167,7 @@ footer .brand { font-size: 28px }
   .intro p { max-width: 28em; margin: 20px auto 0; font-size: 17px }
   .actions { justify-content: center; margin-top: 23px; font-size: 15px }
   #requirements { margin: 12px 0 23px; font-size: 13px }
-  .cta { padding: 14px 16px }
+  .download { padding: 14px 16px }
   .actions a { gap: 5px }
   .scene { position: relative; width: min(77%, 300px); height: auto; margin-left: auto; margin-right: 4%; aspect-ratio: 1 / .74 }
   [data-theme="dark"] .intro::before {
@@ -206,5 +206,5 @@ footer .brand { font-size: 28px }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root { scroll-behavior: smooth }
-  .brand img, .cta { transition: transform .2s }
+  .brand img, .download { transition: transform .2s }
 }

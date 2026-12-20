@@ -23,12 +23,12 @@ async function checkDemo(browser, width) {
   const select = (region, name) => page.locator(region).getByRole('button', { name, exact: true }).click();
   const focused = selector => page.locator(selector).evaluate(element => element === document.activeElement);
 
-  const releases = 'https://github.com/Bigsy/mitten/releases';
+  const releases = 'https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2';
   const download = page.getByRole('link', { name: 'Download for Mac' });
   assert.ok(await download.isVisible());
   assert.equal(await download.getAttribute('href'), releases);
   assert.equal(await page.locator('#roadmap a').getAttribute('href'), releases);
-  await click('.cta');
+  await click('.try-demo');
   assert.equal(await rows.count(), 15);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   await page.locator('#syntax').press('Enter');
