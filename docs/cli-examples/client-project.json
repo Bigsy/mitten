@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "share-1",
+    "mode": "proxyListener",
+    "expiresIn": 240,
+    "hostInspectionActive": true
+  },
+  "rows": [],
+  "truncated": false,
+  "diagnostics": [
+    {
+      "code": "readOnly",
+      "guidance": "CLI sharing is read-only. HTTPS inspection requires separate approval."
+    },
+    {
+      "code": "live",
+      "guidance": "Only new matching HTTPS traffic is shared. For missing rows check the client's proxy address, authentication and bypass list. Find this run's settings in Capture → Proxy Listener."
+    },
+    {
+      "code": "hostApproved",
+      "guidance": "Exact host approved. Check that the CONNECT host and TLS server name (SNI) both match it and that the client trusts Mitten’s CA. Retry on a fresh connection."
+    }
+  ],
+  "clientPlan": {
+    "runtime": "node",
+    "executableOnPath": true,
+    "nodeProxyFlag": "unknown",
+    "origin": "https://api.example.test:8443",
+    "routeEvidence": "unknown",
+    "clientTrust": "unknown",
+    "route": "See Capture → Proxy Listener → Show Client Configuration for this run’s port and authentication.",
+    "configuration": "Confirm the selected test’s HTTP client and proxy support before configuring this listener. Check its proxy address, authentication and bypass settings privately.",
+    "approval": "Exact host approved. Reconnect with the same TLS server name.",
+    "trust": "Client trust is unknown. Check which trust settings the selected HTTP client uses. Use the public CA for this capture if the client needs it.",
+    "nextStep": "Confirm the selected test’s Node.js version and HTTP client. Keep any working route and check a fresh connection.",
+    "undo": "Viewing this guide changes nothing. Leave existing sessions in place.",
+    "project": {
+      "versionEvidence": "exact",
+      "nodeVersion": "26.7.0",
+      "clientLibraries": ["axios", "undici"]
+    }
+  }
+}

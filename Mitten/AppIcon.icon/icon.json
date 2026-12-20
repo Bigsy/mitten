@@ -1,0 +1,27 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.97000,0.94500,0.89500,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Kitten.png",
+          "name": "Kitten",
+          "glass": false,
+          "position": {
+            "scale": 0.9,
+            "translation-in-points": [0, 0]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": ["macOS"]
+  }
+}

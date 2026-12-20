@@ -1,0 +1,5 @@
+// Swift's view of the vendored zstd decoder (Mitten/Vendor/zstd/README.md).
+module CZstd [system] {
+    header "zstd.h"
+    export *
+}

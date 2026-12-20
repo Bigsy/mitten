@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.parcel.test",
+    "state": "live",
+    "session": "share-example",
+    "mode": "allApps",
+    "expiresIn": 240
+  },
+  "rows": [],
+  "truncated": false,
+  "offer": {
+    "id": "8ECC2E3B-C380-4C58-AD14-16C24C372002",
+    "state": "offered"
+  }
+}

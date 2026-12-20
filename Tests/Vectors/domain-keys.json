@@ -1,0 +1,109 @@
+{
+  "about": "Shared domain key vectors: the engine's domain_key (Engine/mitten_events.py, Tests/test_capture_everything.py) and Mitten's AppIdentity.domainKey (Tests/AppIdentityTests.swift). A key is null when the input names no usable domain. Non-ASCII names are IDNA-encoded by each platform (Python's IDNA 2003 codec, Foundation's UTS 46); the vectors cover names both encode alike. Deviation characters such as U+00DF differ and are a documented limit.",
+  "keys": [
+    {
+      "host": "api.example.com",
+      "key": "api.example.com"
+    },
+    {
+      "host": "API.Example.COM",
+      "key": "api.example.com"
+    },
+    {
+      "host": "api.example.com.",
+      "key": "api.example.com"
+    },
+    {
+      "host": "localhost",
+      "key": "localhost"
+    },
+    {
+      "host": "a_b.example",
+      "key": "a_b.example"
+    },
+    {
+      "host": "xn--bcher-kva.example",
+      "key": "xn--bcher-kva.example"
+    },
+    {
+      "host": "bücher.example",
+      "key": "xn--bcher-kva.example"
+    },
+    {
+      "host": "BÜCHER.example.",
+      "key": "xn--bcher-kva.example"
+    },
+    {
+      "host": "例え.テスト",
+      "key": "xn--r8jz45g.xn--zckzah"
+    },
+    {
+      "host": "192.0.2.1",
+      "key": "192.0.2.1"
+    },
+    {
+      "host": "127.0.0.1",
+      "key": "127.0.0.1"
+    },
+    {
+      "host": "2001:db8::1",
+      "key": "[2001:db8::1]"
+    },
+    {
+      "host": "[2001:db8::1]",
+      "key": "[2001:db8::1]"
+    },
+    {
+      "host": "2001:0DB8:0000:0000:0000:0000:0000:0001",
+      "key": "[2001:db8::1]"
+    },
+    {
+      "host": "2001:db8:0:0:1:0:0:1",
+      "key": "[2001:db8::1:0:0:1]"
+    },
+    {
+      "host": "2001:db8:0:1:1:1:1:1",
+      "key": "[2001:db8:0:1:1:1:1:1]"
+    },
+    {
+      "host": "::1",
+      "key": "[::1]"
+    },
+    {
+      "host": "::",
+      "key": "[::]"
+    },
+    {
+      "host": "fe80::1%en0",
+      "key": "[fe80::1]"
+    },
+    {
+      "host": "::ffff:192.0.2.1",
+      "key": "[::ffff:c000:201]"
+    },
+    {
+      "host": "",
+      "key": null
+    },
+    {
+      "host": ".",
+      "key": null
+    },
+    {
+      "host": "a..b",
+      "key": null
+    },
+    {
+      "host": "exa mple.com",
+      "key": null
+    },
+    {
+      "host": "[2001:db8::1",
+      "key": null
+    },
+    {
+      "host": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.example",
+      "key": null
+    }
+  ]
+}

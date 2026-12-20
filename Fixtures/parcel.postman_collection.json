@@ -1,0 +1,62 @@
+{
+  "info": {
+    "name": "Parcel Development",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "Create order",
+          "protocolProfileBehavior": { "disableBodyPruning": false },
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Mitten-Test", "value": "postman-fixture" },
+              { "key": "X-Disabled", "value": "{{unused}}", "disabled": true }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":12,\"note\":\"café\"}\n",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://127.0.0.1:1/v1/orders?marker=postman-fixture&q=a+b&q=a%2Bb&flag",
+              "protocol": "http",
+              "host": ["127", "0", "0", "1"],
+              "port": "1",
+              "path": ["v1", "orders"],
+              "query": [
+                { "key": "marker", "value": "postman-fixture" },
+                { "key": "q", "value": "a+b" },
+                { "key": "q", "value": "a%2Bb" },
+                { "key": "flag", "value": null }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Order with a variable",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:1/v1/orders/{{order_id}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Diagnostics",
+      "item": [
+        {
+          "name": "Create order",
+          "request": "http://127.0.0.1:1/health"
+        }
+      ]
+    }
+  ]
+}

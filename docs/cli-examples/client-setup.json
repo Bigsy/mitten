@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "D4CF531B-9557-46E6-9803-FB06528F10E6",
+    "mode": "proxyListener",
+    "expiresIn": 240,
+    "hostInspectionActive": true
+  },
+  "rows": [],
+  "truncated": false,
+  "clientPlan": {
+    "runtime": "node",
+    "runtimeVersion": "26.7.0",
+    "executableOnPath": true,
+    "nodeProxyFlag": "documented",
+    "origin": "https://api.example.test:8443",
+    "routeEvidence": "unknown",
+    "clientTrust": "unknown",
+    "route": "Use the confirmed loopback HTTP proxy for this origin. Find this run’s password privately in Capture → Proxy Listener → Show Client Configuration…",
+    "configuration": "For built-in fetch, use HTTPS_PROXY and --use-env-proxy (Node 22.21+ on 22.x or 24.5+). Any password goes in the child environment. For other versions or libraries, check proxy support first or use curl.",
+    "approval": "Exact host approved. Reconnect with the same TLS server name.",
+    "trust": "Client trust is unknown. For inspection, choose Capture → Public CA Certificate… → Reveal in Finder and use NODE_EXTRA_CA_CERTS at startup for built-in fetch.",
+    "nextStep": "Match the public CA fingerprint to the certificate you use, then check a fresh connection from the configured client.",
+    "undo": "Viewing this guide changes nothing. Leave existing sessions in place."
+  },
+  "clientSetup": {
+    "origin": "https://api.example.test:8443",
+    "runtime": "node",
+    "port": 9191,
+    "requiresPassword": true,
+    "publicCASHA256": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+  }
+}

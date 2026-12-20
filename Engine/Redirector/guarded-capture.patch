@@ -1,0 +1,2380 @@
+diff --git a/mitmproxy-macos/redirector/macos-redirector.xcodeproj/project.pbxproj b/mitmproxy-macos/redirector/macos-redirector.xcodeproj/project.pbxproj
+index acab77a..2b47bf3 100644
+--- a/mitmproxy-macos/redirector/macos-redirector.xcodeproj/project.pbxproj
++++ b/mitmproxy-macos/redirector/macos-redirector.xcodeproj/project.pbxproj
+@@ -8,14 +8,14 @@
+ 
+ /* Begin PBXBuildFile section */
+ 		CE08B8BC2ABD10EB00251C1C /* FlowExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE08B8BB2ABD10EB00251C1C /* FlowExtensions.swift */; };
++		4D17A0012F00000000C0FFEE /* CapturePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D17A0022F00000000C0FFEE /* CapturePolicy.swift */; };
++		4D17A0032F00000000C0FFEE /* ProcessVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D17A0042F00000000C0FFEE /* ProcessVerifier.swift */; };
+ 		CE08B8C02ABFB51900251C1C /* mitmproxy_ipc.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE08B8BF2ABFB51900251C1C /* mitmproxy_ipc.pb.swift */; };
+-		CE3FDD7B2AAF1765007B7A3F /* ProcessInfoCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3FDD7A2AAF1765007B7A3F /* ProcessInfoCache.swift */; };
+-		CE415DF32AB33C6A0038F901 /* InterceptConf.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE415DF22AB33C6A0038F901 /* InterceptConf.swift */; };
+ 		CE7A86AF2A8CFB87009E0B82 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CE7A86AE2A8CFB87009E0B82 /* Assets.xcassets */; };
+ 		CE7A86C02A8CFBAD009E0B82 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE7A86BF2A8CFBAD009E0B82 /* NetworkExtension.framework */; };
+ 		CE7A86C32A8CFBAD009E0B82 /* TransparentProxyProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7A86C22A8CFBAD009E0B82 /* TransparentProxyProvider.swift */; };
+ 		CE7A86C52A8CFBAD009E0B82 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7A86C42A8CFBAD009E0B82 /* main.swift */; };
+-		CE7A86CA2A8CFBAD009E0B82 /* org.mitmproxy.macos-redirector.network-extension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = CE7A86BD2A8CFBAD009E0B82 /* org.mitmproxy.macos-redirector.network-extension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
++		CE7A86CA2A8CFBAD009E0B82 /* com.hedworth.Mitten.NetworkExtension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = CE7A86BD2A8CFBAD009E0B82 /* com.hedworth.Mitten.NetworkExtension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+ 		CE870C102AAD2B4C00510CD1 /* libbsm.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CE870C0B2AAD29B000510CD1 /* libbsm.tbd */; };
+ 		CE904BCE2A8E9B2600A7DF8A /* app.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC7D6762A8E2B2300E1A6E9 /* app.swift */; };
+ 		CE904BD22A8E9B6A00A7DF8A /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = CE904BD12A8E9B6A00A7DF8A /* SwiftProtobuf */; };
+@@ -40,7 +40,7 @@
+ 			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
+ 			dstSubfolderSpec = 16;
+ 			files = (
+-				CE7A86CA2A8CFBAD009E0B82 /* org.mitmproxy.macos-redirector.network-extension.systemextension in Embed System Extensions */,
++				CE7A86CA2A8CFBAD009E0B82 /* com.hedworth.Mitten.NetworkExtension.systemextension in Embed System Extensions */,
+ 			);
+ 			name = "Embed System Extensions";
+ 			runOnlyForDeploymentPostprocessing = 0;
+@@ -49,13 +49,13 @@
+ 
+ /* Begin PBXFileReference section */
+ 		CE08B8BB2ABD10EB00251C1C /* FlowExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowExtensions.swift; sourceTree = "<group>"; };
++		4D17A0022F00000000C0FFEE /* CapturePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePolicy.swift; sourceTree = "<group>"; };
++		4D17A0042F00000000C0FFEE /* ProcessVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessVerifier.swift; sourceTree = "<group>"; };
+ 		CE08B8BF2ABFB51900251C1C /* mitmproxy_ipc.pb.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = mitmproxy_ipc.pb.swift; sourceTree = "<group>"; };
+-		CE3FDD7A2AAF1765007B7A3F /* ProcessInfoCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessInfoCache.swift; sourceTree = "<group>"; };
+-		CE415DF22AB33C6A0038F901 /* InterceptConf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterceptConf.swift; sourceTree = "<group>"; };
+ 		CE7A86A72A8CFB86009E0B82 /* Mitmproxy Redirector.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Mitmproxy Redirector.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		CE7A86AE2A8CFB87009E0B82 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+ 		CE7A86B32A8CFB87009E0B82 /* macos_redirector.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = macos_redirector.entitlements; sourceTree = "<group>"; };
+-		CE7A86BD2A8CFBAD009E0B82 /* org.mitmproxy.macos-redirector.network-extension.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = "org.mitmproxy.macos-redirector.network-extension.systemextension"; sourceTree = BUILT_PRODUCTS_DIR; };
++		CE7A86BD2A8CFBAD009E0B82 /* com.hedworth.Mitten.NetworkExtension.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = "com.hedworth.Mitten.NetworkExtension.systemextension"; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		CE7A86BF2A8CFBAD009E0B82 /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
+ 		CE7A86C22A8CFBAD009E0B82 /* TransparentProxyProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransparentProxyProvider.swift; sourceTree = "<group>"; };
+ 		CE7A86C42A8CFBAD009E0B82 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+@@ -108,7 +108,7 @@
+ 			isa = PBXGroup;
+ 			children = (
+ 				CE7A86A72A8CFB86009E0B82 /* Mitmproxy Redirector.app */,
+-				CE7A86BD2A8CFBAD009E0B82 /* org.mitmproxy.macos-redirector.network-extension.systemextension */,
++				CE7A86BD2A8CFBAD009E0B82 /* com.hedworth.Mitten.NetworkExtension.systemextension */,
+ 			);
+ 			name = Products;
+ 			sourceTree = "<group>";
+@@ -139,12 +139,12 @@
+ 			children = (
+ 				CE7A86C42A8CFBAD009E0B82 /* main.swift */,
+ 				CE7A86C22A8CFBAD009E0B82 /* TransparentProxyProvider.swift */,
+-				CE3FDD7A2AAF1765007B7A3F /* ProcessInfoCache.swift */,
+-				CE415DF22AB33C6A0038F901 /* InterceptConf.swift */,
+ 				CE870C122AAD2D7F00510CD1 /* libproc-Bridging-Header.h */,
+ 				CE7A86C62A8CFBAD009E0B82 /* Info.plist */,
+ 				CE7A86C72A8CFBAD009E0B82 /* network_extension.entitlements */,
+ 				CE08B8BB2ABD10EB00251C1C /* FlowExtensions.swift */,
++				4D17A0022F00000000C0FFEE /* CapturePolicy.swift */,
++				4D17A0042F00000000C0FFEE /* ProcessVerifier.swift */,
+ 			);
+ 			path = "network-extension";
+ 			sourceTree = "<group>";
+@@ -200,7 +200,7 @@
+ 				CE904BD32A8E9BD500A7DF8A /* SwiftProtobuf */,
+ 			);
+ 			productName = "network-extension";
+-			productReference = CE7A86BD2A8CFBAD009E0B82 /* org.mitmproxy.macos-redirector.network-extension.systemextension */;
++			productReference = CE7A86BD2A8CFBAD009E0B82 /* com.hedworth.Mitten.NetworkExtension.systemextension */;
+ 			productType = "com.apple.product-type.system-extension";
+ 		};
+ /* End PBXNativeTarget section */
+@@ -275,9 +275,9 @@
+ 			buildActionMask = 2147483647;
+ 			files = (
+ 				CE7A86C52A8CFBAD009E0B82 /* main.swift in Sources */,
+-				CE3FDD7B2AAF1765007B7A3F /* ProcessInfoCache.swift in Sources */,
+-				CE415DF32AB33C6A0038F901 /* InterceptConf.swift in Sources */,
+ 				CE08B8BC2ABD10EB00251C1C /* FlowExtensions.swift in Sources */,
++				4D17A0012F00000000C0FFEE /* CapturePolicy.swift in Sources */,
++				4D17A0032F00000000C0FFEE /* ProcessVerifier.swift in Sources */,
+ 				CE08B8C02ABFB51900251C1C /* mitmproxy_ipc.pb.swift in Sources */,
+ 				CE7A86C32A8CFBAD009E0B82 /* TransparentProxyProvider.swift in Sources */,
+ 				CE904BD92A8EA0C600A7DF8A /* utils.swift in Sources */,
+@@ -347,7 +347,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				MACOSX_DEPLOYMENT_TARGET = 12.0;
++				MACOSX_DEPLOYMENT_TARGET = 15.0;
+ 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+ 				MTL_FAST_MATH = YES;
+ 				ONLY_ACTIVE_ARCH = YES;
+@@ -403,7 +403,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				MACOSX_DEPLOYMENT_TARGET = 12.0;
++				MACOSX_DEPLOYMENT_TARGET = 15.0;
+ 				MTL_ENABLE_DEBUG_INFO = NO;
+ 				MTL_FAST_MATH = YES;
+ 				SDKROOT = macosx;
+@@ -422,7 +422,7 @@
+ 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
+ 				CODE_SIGN_STYLE = Manual;
+ 				COMBINE_HIDPI_IMAGES = YES;
+-				CURRENT_PROJECT_VERSION = 1;
++				CURRENT_PROJECT_VERSION = 2;
+ 				DEAD_CODE_STRIPPING = YES;
+ 				DEVELOPMENT_ASSET_PATHS = "";
+ 				DEVELOPMENT_TEAM = "";
+@@ -438,7 +438,7 @@
+ 					"@executable_path/../Frameworks",
+ 				);
+ 				MARKETING_VERSION = 2.0;
+-				PRODUCT_BUNDLE_IDENTIFIER = "org.mitmproxy.macos-redirector";
++				PRODUCT_BUNDLE_IDENTIFIER = "com.hedworth.Mitten";
+ 				PRODUCT_NAME = "Mitmproxy Redirector";
+ 				PROVISIONING_PROFILE_SPECIFIER = "";
+ 				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = "Mitmproxy Redirector";
+@@ -457,7 +457,7 @@
+ 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
+ 				CODE_SIGN_STYLE = Manual;
+ 				COMBINE_HIDPI_IMAGES = YES;
+-				CURRENT_PROJECT_VERSION = 1;
++				CURRENT_PROJECT_VERSION = 2;
+ 				DEAD_CODE_STRIPPING = YES;
+ 				DEVELOPMENT_ASSET_PATHS = "";
+ 				DEVELOPMENT_TEAM = "";
+@@ -473,7 +473,7 @@
+ 					"@executable_path/../Frameworks",
+ 				);
+ 				MARKETING_VERSION = 2.0;
+-				PRODUCT_BUNDLE_IDENTIFIER = "org.mitmproxy.macos-redirector";
++				PRODUCT_BUNDLE_IDENTIFIER = "com.hedworth.Mitten";
+ 				PRODUCT_NAME = "Mitmproxy Redirector";
+ 				PROVISIONING_PROFILE_SPECIFIER = "";
+ 				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = "Mitmproxy Redirector";
+@@ -488,7 +488,7 @@
+ 				CODE_SIGN_ENTITLEMENTS = "network-extension/network_extension.entitlements";
+ 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
+ 				CODE_SIGN_STYLE = Manual;
+-				CURRENT_PROJECT_VERSION = 1;
++				CURRENT_PROJECT_VERSION = 2;
+ 				DEAD_CODE_STRIPPING = YES;
+ 				DEVELOPMENT_TEAM = "";
+ 				"DEVELOPMENT_TEAM[sdk=macosx*]" = S8XHQB96PW;
+@@ -503,7 +503,7 @@
+ 					"@executable_path/../../../../Frameworks",
+ 				);
+ 				MARKETING_VERSION = 2.0;
+-				PRODUCT_BUNDLE_IDENTIFIER = "org.mitmproxy.macos-redirector.network-extension";
++				PRODUCT_BUNDLE_IDENTIFIER = "com.hedworth.Mitten.NetworkExtension";
+ 				PRODUCT_NAME = "$(inherited)";
+ 				PROVISIONING_PROFILE_SPECIFIER = "";
+ 				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = "Mitmproxy Redirector Network Extension";
+@@ -520,7 +520,7 @@
+ 				CODE_SIGN_ENTITLEMENTS = "network-extension/network_extension.entitlements";
+ 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
+ 				CODE_SIGN_STYLE = Manual;
+-				CURRENT_PROJECT_VERSION = 1;
++				CURRENT_PROJECT_VERSION = 2;
+ 				DEAD_CODE_STRIPPING = YES;
+ 				DEVELOPMENT_TEAM = "";
+ 				"DEVELOPMENT_TEAM[sdk=macosx*]" = S8XHQB96PW;
+@@ -535,7 +535,7 @@
+ 					"@executable_path/../../../../Frameworks",
+ 				);
+ 				MARKETING_VERSION = 2.0;
+-				PRODUCT_BUNDLE_IDENTIFIER = "org.mitmproxy.macos-redirector.network-extension";
++				PRODUCT_BUNDLE_IDENTIFIER = "com.hedworth.Mitten.NetworkExtension";
+ 				PRODUCT_NAME = "$(inherited)";
+ 				PROVISIONING_PROFILE_SPECIFIER = "";
+ 				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = "Mitmproxy Redirector Network Extension";
+diff --git a/mitmproxy-macos/redirector/macos-redirector.xcodeproj/xcshareddata/xcschemes/macos-redirector.xcscheme b/mitmproxy-macos/redirector/macos-redirector.xcodeproj/xcshareddata/xcschemes/macos-redirector.xcscheme
+index 77c709b..c4382e7 100644
+--- a/mitmproxy-macos/redirector/macos-redirector.xcodeproj/xcshareddata/xcschemes/macos-redirector.xcscheme
++++ b/mitmproxy-macos/redirector/macos-redirector.xcodeproj/xcshareddata/xcschemes/macos-redirector.xcscheme
+@@ -5,24 +5,6 @@
+    <BuildAction
+       parallelizeBuildables = "YES"
+       buildImplicitDependencies = "YES">
+-      <PostActions>
+-         <ExecutionAction
+-            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+-            <ActionContent
+-               title = "Run Script"
+-               scriptText = "ditto &quot;${BUILT_PRODUCTS_DIR}/${FULL_PRODUCT_NAME}&quot; &quot;/Applications/${FULL_PRODUCT_NAME}&quot;&#10;">
+-               <EnvironmentBuildable>
+-                  <BuildableReference
+-                     BuildableIdentifier = "primary"
+-                     BlueprintIdentifier = "CE7A86A62A8CFB86009E0B82"
+-                     BuildableName = "Mitmproxy Redirector.app"
+-                     BlueprintName = "macos-redirector"
+-                     ReferencedContainer = "container:macos-redirector.xcodeproj">
+-                  </BuildableReference>
+-               </EnvironmentBuildable>
+-            </ActionContent>
+-         </ExecutionAction>
+-      </PostActions>
+       <BuildActionEntries>
+          <BuildActionEntry
+             buildForTesting = "YES"
+diff --git a/mitmproxy-macos/redirector/macos-redirector/app.swift b/mitmproxy-macos/redirector/macos-redirector/app.swift
+index 7af51a0..ae1956f 100644
+--- a/mitmproxy-macos/redirector/macos-redirector/app.swift
++++ b/mitmproxy-macos/redirector/macos-redirector/app.swift
+@@ -1,11 +1,12 @@
++import Darwin
+ import NetworkExtension
+ import OSLog
+ import SwiftProtobuf
+ import SwiftUI
+ import SystemExtensions
+ 
+-let log = Logger(subsystem: "org.mitmproxy.macos-redirector", category: "app")
+-let networkExtensionIdentifier = "org.mitmproxy.macos-redirector.network-extension"
++let log = Logger(subsystem: "com.hedworth.Mitten", category: "app")
++let networkExtensionIdentifier = "com.hedworth.Mitten.NetworkExtension"
+ 
+ /// Helper app to install the system extension and setup the transaprent proxy.
+ @main
+@@ -14,27 +15,28 @@ struct App {
+         let version = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String
+         log.debug("starting mitmproxy redirector app \(version, privacy: .public) with \(CommandLine.arguments, privacy: .public)")
+         
+-        if #unavailable(macOS 12.0) {
+-            exitModal("This application only works on macOS 12 or above.")
+-        }
+-
+-        let unixSocketPath = CommandLine.arguments.last!
+-        if !unixSocketPath.starts(with: "/tmp/") {
+-            exitModal(
+-                "This helper application is used to redirect local traffic to your mitmproxy instance. It cannot be run standalone."
+-            )
++        let environment = ProcessInfo.processInfo.environment
++        let engine = getppid()
++        guard engine > 1, CommandLine.arguments == [CommandLine.arguments[0], "/tmp/mitmproxy-\(engine)"],
++              let rules = environment["MITTEN_RULES_SOCKET"],
++              let members = environment["MITTEN_MEMBERS"], !members.isEmpty,
++              let session = environment["MITTEN_SESSION_ID"], !session.isEmpty else {
++            throw CocoaError(.validationMissingMandatoryProperty)
+         }
+ 
++        // The engine owns this helper. Watch its exit independently of the approval callbacks.
++        let lifetime = DispatchSource.makeProcessSource(identifier: engine, eventMask: .exit, queue: .global())
++        lifetime.setEventHandler { _exit(0) }
++        lifetime.resume()
++        defer { lifetime.cancel() }
++        try requireParent(engine)
+         try await SystemExtensionInstaller.run()
+-        try await startProxy(unixSocketPath: unixSocketPath)
++        try requireParent(engine)
++        try await startProxy(engine: engine, rules: rules, members: members, session: session)
+     }
+-    
+-    static func exitModal(_ message: String) {
+-        let notification = NSAlert()
+-        notification.messageText = "Mitmproxy Redirector"
+-        notification.informativeText = message
+-        notification.runModal()
+-        exit(1)
++
++    static func requireParent(_ engine: pid_t) throws {
++        guard getppid() == engine else { throw CancellationError() }
+     }
+ }
+ 
+@@ -84,11 +86,17 @@ class SystemExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
+         didFinishWithResult result: OSSystemExtensionRequest.Result
+     ) {
+         log.debug("system extension install succeeded: {} \(result.rawValue, privacy: .public)")
+-        continuation?.resume()
++        if result == .completed {
++            continuation?.resume()
++        } else {
++            // Never start a tunnel using an older provider while replacement is pending reboot.
++            FileHandle.standardError.write(Data("Guarded redirector activation requires a restart.\n".utf8))
++            continuation?.resume(throwing: CocoaError(.featureUnsupported))
++        }
+     }
+ }
+ 
+-func startProxy(unixSocketPath: String) async throws {
++func startProxy(engine: pid_t, rules: String, members: String, session: String) async throws {
+     let savedManagers = try await NETransparentProxyManager.loadAllFromPreferences()
+     let manager =
+         savedManagers.first(where: { m in
+@@ -99,7 +107,7 @@ func startProxy(unixSocketPath: String) async throws {
+ 
+     let providerProtocol = NETunnelProviderProtocol()
+     providerProtocol.providerBundleIdentifier = networkExtensionIdentifier
+-    providerProtocol.serverAddress = unixSocketPath
++    providerProtocol.serverAddress = "/tmp/mitmproxy-\(engine)"
+     
+     /*
+     // NETransparentProxyManager does not support these properties and setting them causes silent failures.
+@@ -114,10 +122,17 @@ func startProxy(unixSocketPath: String) async throws {
+     manager.localizedDescription = "mitmproxy"
+     manager.isEnabled = true
+ 
++    try App.requireParent(engine)
+     try await manager.saveToPreferences()
+     // https://stackoverflow.com/a/47569982/934719 - we need to call load again before starting the tunnel.
+     try await manager.loadFromPreferences()
+-    try manager.connection.startVPNTunnel()
++    try App.requireParent(engine)
++    try manager.connection.startVPNTunnel(options: [
++        "mittenRules": rules as NSString,
++        "mittenMembers": members as NSString,
++        "mittenSession": session as NSString,
++        "mittenUID": String(getuid()) as NSString,
++    ])
+ 
+     log.debug("VPN initialized.")
+ }
+diff --git a/mitmproxy-macos/redirector/network-extension-tests/CapturePolicyTests.swift b/mitmproxy-macos/redirector/network-extension-tests/CapturePolicyTests.swift
+new file mode 100644
+index 0000000..e211e0e
+--- /dev/null
++++ b/mitmproxy-macos/redirector/network-extension-tests/CapturePolicyTests.swift
+@@ -0,0 +1,431 @@
++import Foundation
++
++// Mitten: tests of the guarded extension's pure policy types. The builder compiles this file with
++// CapturePolicy.swift and runs it with the path of Mitten's shared vectors (Tests/Vectors/identity.json).
++
++var failures = 0
++var checks = 0
++func check(_ condition: @autoclosure () -> Bool, _ message: String, line: Int = #line) {
++    checks += 1
++    if !condition() {
++        failures += 1
++        FileHandle.standardError.write(Data("FAIL line \(line): \(message)\n".utf8))
++    }
++}
++
++func json(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) }
++
++func grantObject(_ grant: [String: Any]) -> Grant {
++    try! RoutingTable.parse(json(["v": 1, "revision": 1, "system": false, "grants": [grant]])).grants[0]
++}
++
++func signing(_ text: String) -> Signing {
++    switch text {
++    case "unsigned": return .unsigned
++    case "apple": return .apple
++    case "invalid": return .invalid
++    default: return .team(text)
++    }
++}
++
++@main
++struct CapturePolicyTests {
++    static func main() throws {
++        guard CommandLine.arguments.count == 2 else {
++            FileHandle.standardError.write(Data("usage: CapturePolicyTests <Tests/Vectors/identity.json>\n".utf8))
++            exit(2)
++        }
++        let vectors = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [String: Any]
++        sharedVectors(vectors)
++        engineEndpoints()
++        routingDocuments()
++        updates()
++        routing()
++        loopback()
++        try scopedLocalhost()
++        breakerAndOutcomes()
++        leaseLatch()
++        claimLifecycle()
++        bundleIdentifiersAndPaths()
++        print("CapturePolicyTests: \(checks) checks, \(failures) failures")
++        exit(failures == 0 ? 0 : 1)
++    }
++
++    static func engineEndpoints() {
++        let saved = "/tmp/mitmproxy-45"
++        let ordinary = CaptureEngineEndpoint(configuredPath: saved, options: [:])
++        check(ordinary?.pid == 45 && ordinary?.path == saved, "ordinary start uses the configured endpoint")
++        check(CaptureEngineEndpoint(configuredPath: "/tmp/other-45", options: [:]) == nil, "refuse arbitrary saved path")
++        let options: [String: Any] = ["mittenScope": "all", "mittenEnginePID": "123"]
++        let managed = CaptureEngineEndpoint(configuredPath: saved, options: options)
++        check(managed?.pid == 123 && managed?.path == "/tmp/mitmproxy-123", "managed endpoint uses the run PID")
++        check(CaptureEngineEndpoint(configuredPath: nil, options: options)?.pid == 123, "managed endpoint needs no saved path")
++        for value: Any in [NSNull(), NSNumber(value: 123), "", "1", "-8", "+123", "0123", "123\n", "１２３",
++                           "2147483648", "/tmp/mitmproxy-123"] {
++            check(CaptureEngineEndpoint(configuredPath: saved, options: ["mittenScope": "all", "mittenEnginePID": value]) == nil,
++                  "refuse malformed override even with a usable configured endpoint")
++        }
++        check(CaptureEngineEndpoint(configuredPath: saved, options: ["mittenEnginePID": "123"]) == nil,
++              "run PID override is specific to All Apps")
++    }
++
++    static func sharedVectors(_ vectors: [String: Any]) {
++        for case let vector as [String: Any] in vectors["matching"] as! [Any] {
++            let name = vector["name"] as! String
++            let bundles = vector["bundles"] as! [String: String]
++            let grants = (vector["grants"] as! [[String: Any]]).map(grantObject)
++            let process = vector["process"] as! [String: String]
++            var signed = 0
++            let matcher = GrantMatcher(bundleIdentifier: { bundles[$0] }, signing: { signed += 1; return signing(process["signing"]!) })
++            let expected = vector["expect"] as? String
++            check(matcher.match(path: process["path"]!, grants: grants)?.app == expected, name)
++            // The signature is read only when a grant could match.
++            if grants.allSatisfy({ grant in
++                if case .path(let executable) = grant.kind { return executable != process["path"]! }
++                return false
++            }) { check(signed == 0, "\(name): signature read without a candidate") }
++        }
++        for case let vector as [String: Any] in vectors["system"] as! [Any] {
++            let path = vector["path"] as! String
++            check(SystemProcesses.contains(path) == (vector["system"] as! Bool), "system: \(path)")
++        }
++    }
++
++    static func routingDocuments() {
++        let good: [String: Any] = ["v": 1, "revision": 4, "system": true, "grants": [
++            ["app": "bundle:com.example.App", "roots": ["/Applications/Example.app"], "binding": "ABCDE12345"],
++            ["app": "path:/opt/homebrew/bin/node", "executable": "/opt/homebrew/bin/node", "binding": "unsigned"],
++        ]]
++        let table = try? RoutingTable.parse(json(good))
++        check(table?.revision == 4 && table?.system == true && table?.grants.count == 2, "valid document")
++        check(table?.grants[0].kind == .bundle(id: "com.example.App", roots: ["/Applications/Example.app"]), "bundle grant")
++        check(table?.grants[1].binding == .unsigned, "path grant binding")
++
++        func refused(_ change: (inout [String: Any]) -> Void, _ name: String) {
++            var document = good
++            change(&document)
++            check((try? RoutingTable.parse(json(document))) == nil, "refused: \(name)")
++        }
++        refused({ $0["v"] = 2 }, "version")
++        refused({ $0["revision"] = 0 }, "revision 0")
++        refused({ $0["revision"] = 1.5 }, "fractional revision")
++        refused({ $0["system"] = 1 }, "system not boolean")
++        refused({ $0["extra"] = 1 }, "unknown key")
++        refused({ $0["grants"] = [["app": "bundle:com.example.App", "roots": ["/Applications/Example.app"], "binding": "nope"]] }, "binding")
++        refused({ $0["grants"] = [["app": "bundle:com.example.App", "roots": ["Applications/Example.app"], "binding": "unsigned"]] }, "relative root")
++        refused({ $0["grants"] = [["app": "bundle:com.example.App", "roots": ["/Applications/../Example.app"], "binding": "unsigned"]] }, "dot-dot root")
++        refused({ $0["grants"] = [["app": "bundle:com.example.App", "roots": ["/Applications/Example"], "binding": "unsigned"]] }, "root not a bundle")
++        refused({ $0["grants"] = [["app": "bundle:com.example.App", "roots": [], "binding": "unsigned"]] }, "no roots")
++        refused({ $0["grants"] = [["app": "path:/opt/x", "executable": "/opt/y", "binding": "unsigned"]] }, "executable mismatch")
++        refused({ $0["grants"] = [["app": "process:12:x", "binding": "unsigned"]] }, "process identity")
++        refused({ $0["grants"] = [["app": "path:/opt/x", "executable": "/opt/x", "binding": "unsigned"],
++                                  ["app": "path:/opt/x", "executable": "/opt/x", "binding": "unsigned"]] }, "duplicate")
++        refused({ $0["grants"] = Array(repeating: 0, count: mittenGrantLimit + 1).enumerated().map { index, _ in
++            ["app": "path:/opt/x\(index)", "executable": "/opt/x\(index)", "binding": "unsigned"] } }, "too many grants")
++        refused({ $0["grants"] = [["app": "bundle:com.example.App", "binding": "unsigned",
++                                   "roots": (0...mittenRootLimit).map { "/Apps/E\($0).app" }]] }, "too many roots")
++        let large = (0..<250).map { index in
++            ["app": "bundle:com.example.app\(index)", "binding": "unsigned",
++             "roots": (0..<5).map { "/Applications/A very long application folder name \(index) \($0).app" }]
++        }
++        var oversized = good
++        oversized["grants"] = large
++        check(json(oversized).count > mittenRoutingLimit, "fixture exceeds the limit")
++        check((try? RoutingTable.parse(json(oversized))) == nil, "refused: over 64 KiB")
++    }
++
++    static func scopedLocalhost() throws {
++        let path = "/private/tmp/Parcel.app/Contents/MacOS/Parcel"
++        let app = "bundle:com.example.Parcel"
++        let hash = Data(repeating: 0x7f, count: 20)
++        let grant: [String: Any] = ["app": app, "path": path, "team": "ABCDE12345",
++                                    "cdHash": String(repeating: "7f", count: 20), "port": 31005]
++        let baseline: [String: Any] = ["v": 1, "revision": 1, "system": false, "grants": []]
++        var scoped = baseline
++        scoped["v"] = 2
++        scoped["revision"] = 2
++        scoped["localhost"] = [grant]
++        let table = try RoutingTable.parse(json(scoped))
++        let legacy = try RoutingTable.parse(json(baseline))
++        let expected = RouteDecision.engine(grant: table.localhost[path]?.grant)
++        let hostBundle = "/Applications/Mitten.app"
++        var signed = 0
++        let signer = GrantMatcher(bundleIdentifier: { _ in nil }, signing: { signed += 1; return .team("ABCDE12345") })
++        let otherTeam = GrantMatcher(bundleIdentifier: { _ in nil }, signing: { .team("QWERT12345") })
++        var state = AllAppsRouting(bundle: hostBundle, table: table)
++        for host in ["127.0.0.1", "::1"] {
++            var facts = FlowFacts(transport: .tcp, host: host, port: 31005, path: path, codeHash: hash)
++            check(state.decide(facts, matcher: signer) == expected, "approved build at selected endpoint")
++            check(state.decide(facts, matcher: otherTeam) == .direct, "wrong team")
++            signed = 0
++            for candidate in [
++                FlowFacts(transport: .tcp, host: host, port: 31006, path: path, codeHash: hash),
++                FlowFacts(transport: .tcp, host: host, port: 31005, path: path + "-other", codeHash: hash),
++                FlowFacts(transport: .tcp, host: host, port: 31005, path: nil, codeHash: hash),
++                FlowFacts(transport: .tcp, host: host, port: 31005, path: path, codeHash: nil),
++                FlowFacts(transport: .tcp, host: host, port: 31005, path: path, codeHash: Data()),
++                FlowFacts(transport: .tcp, host: host, port: 31005, path: path, codeHash: Data(repeating: 1, count: 20)),
++                FlowFacts(transport: .udp, host: host, port: 31005, path: path, codeHash: hash),
++            ] {
++                check(state.decide(candidate, matcher: signer) == .direct, "missing scope or identity on \(host)")
++            }
++            check(signed == 0, "no signature lookup before an exact match")
++            state.table = legacy
++            check(state.decide(facts, matcher: signer) == .direct, "legacy provider projection has no scoped grant")
++            state.table = table
++            facts = FlowFacts(transport: .tcp, host: "192.0.2.1", port: 31005, path: path, codeHash: hash)
++            check(state.decide(facts, matcher: signer) == .direct, "the port alone does not authorize a remote address")
++        }
++        let remote = FlowFacts(transport: .tcp, host: "192.0.2.1", port: 443, path: path, codeHash: hash)
++        check(state.decide(remote, matcher: signer) == .engine(grant: nil), "default remote TCP routing remains enabled")
++        for (field, value) in [("port", 0 as Any), ("port", true), ("port", 65536), ("port", 31005.5),
++                               ("cdHash", ""), ("cdHash", String(repeating: "Z", count: 40)),
++                               ("path", "relative"), ("team", "unsigned")] {
++            var invalid = scoped
++            invalid["localhost"] = [grant.merging([field: value]) { _, replacement in replacement }]
++            check((try? RoutingTable.parse(json(invalid))) == nil, "malformed scoped \(field)")
++        }
++        var invalid = scoped
++        invalid["localhost"] = [grant, grant]
++        check((try? RoutingTable.parse(json(invalid))) == nil, "duplicate scope")
++        invalid["localhost"] = nil
++        check((try? RoutingTable.parse(json(invalid))) == nil, "incomplete scope")
++        var combined = scoped
++        combined["v"] = 3
++        combined["grants"] = [["app": app, "roots": ["/private/tmp/Parcel.app"], "binding": "apple"]]
++        let combinedTable = try RoutingTable.parse(json(combined))
++        let apple = GrantMatcher(bundleIdentifier: { _ in "com.example.Parcel" }, signing: { .apple })
++        state.table = combinedTable
++        check(state.decide(remote, matcher: apple) == .engine(grant: combinedTable.grants[0]), "Apple-signed remote app")
++        check(state.decide(FlowFacts(transport: .tcp, host: "::1", port: 31005, path: path, codeHash: hash),
++                           matcher: signer) == expected, "scoped localhost coexists with a remote grant")
++        check(state.decide(FlowFacts(transport: .tcp, host: "::1", port: 443, path: path),
++                           matcher: apple) == .direct, "remote app approval does not route loopback")
++        var lease = LeaseState(allApps: true, table: legacy)
++        let encoded = String(decoding: json(scoped), as: UTF8.self).addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
++        let update = PolicyUpdate.parse(["!812", "mitten:rev=2", "mitten:routing=" + encoded], engine: 812)
++        check(lease.apply(update) == .acknowledge(revision: 2, quiesced: false), "scope installed through the action parser")
++        check(lease.apply(update) == .end, "a stale scope ends the lease")
++        let revoked = try RoutingTable.parse(json(baseline.merging(["revision": 3]) { _, value in value }))
++        check(lease.apply(.revision(revoked)) == .acknowledge(revision: 3, quiesced: false), "scope revoked")
++        check(lease.table?.localhost.isEmpty == true, "revoked scope is absent")
++        check(lease.apply(.quiesce) == .acknowledge(revision: 3, quiesced: true) && !lease.routing, "Stop latches")
++    }
++
++    static func updates() {
++        let table = try! RoutingTable.parse(json(["v": 1, "revision": 7, "system": false, "grants": [
++            ["app": "path:/opt/bin/a,b c", "executable": "/opt/bin/a,b c", "binding": "unsigned"]]]))
++        // Serialized by the Python engine's routing_actions for the document above.
++        let actions = ["!812", "mitten:rev=7", "mitten:routing=%7B%22v%22%3A1%2C%22revision%22%3A7%2C%22system%22%3Afalse%2C%22grants%22%3A%5B%7B%22app%22%3A%22path%3A%2Fopt%2Fbin%2Fa%2Cb%20c%22%2C%22executable%22%3A%22%2Fopt%2Fbin%2Fa%2Cb%20c%22%2C%22binding%22%3A%22unsigned%22%7D%5D%7D"]
++        check(actions.allSatisfy { !$0.contains(",") && !$0.contains(" ") }, "tokens are comma and space free")
++        check(PolicyUpdate.parse(actions, engine: 812) == .revision(table), "revision round trip")
++        check(PolicyUpdate.parse(["!812", "mitten:quiesce"], engine: 812) == .quiesce, "quiesce")
++        check(PolicyUpdate.parse(["!813", "mitten:quiesce"], engine: 812) == nil, "another engine")
++        check(PolicyUpdate.parse([], engine: 812) == nil, "empty selector ends the lease")
++        check(PolicyUpdate.parse(["!812"], engine: 812) == nil, "bare selector")
++        check(PolicyUpdate.parse(["!812", "mitten:rev=8", actions[2]], engine: 812) == nil, "revision mismatch")
++        check(PolicyUpdate.parse(["!812", "mitten:rev=07", actions[2]], engine: 812) == nil, "non-canonical revision")
++        check(PolicyUpdate.parse(["!812", "1234", "mitten:quiesce"], engine: 812) == nil, "pid list")
++    }
++
++    static func routing() {
++        let table = try! RoutingTable.parse(json(["v": 1, "revision": 2, "system": false, "grants": [
++            ["app": "bundle:com.example.App", "roots": ["/Applications/Example.app"], "binding": "ABCDE12345"]]]))
++        var state = AllAppsRouting(bundle: "/Applications/Mitten.app", table: table)
++        let granted = GrantMatcher(bundleIdentifier: { $0 == "/Applications/Example.app" ? "com.example.App" : nil }, signing: { .team("ABCDE12345") })
++        let app = "/Applications/Example.app/Contents/MacOS/Example"
++        let other = "/Applications/Other.app/Contents/MacOS/Other"
++        func flow(_ transport: FlowFacts.Transport, _ host: String, _ port: UInt16, _ path: String?) -> FlowFacts {
++            FlowFacts(transport: transport, host: host, port: port, path: path)
++        }
++        let grant = table.grants[0]
++        for port: UInt16 in [80, 443, 8080, 8443] {
++            check(state.decide(flow(.tcp, "192.0.2.1", port, other), matcher: granted) == .engine(grant: nil), "web port \(port) for every app")
++        }
++        check(state.decide(flow(.tcp, "192.0.2.1", 18443, other), matcher: granted) == .direct, "other port, no grant")
++        check(state.decide(flow(.tcp, "192.0.2.1", 18443, app), matcher: granted) == .engine(grant: grant), "other port, granted")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, app), matcher: granted) == .engine(grant: grant), "web port, granted")
++        check(state.decide(flow(.tcp, "127.0.0.1", 3000, other), matcher: granted) == .direct, "loopback, no grant")
++        check(state.decide(flow(.tcp, "::1", 443, other), matcher: granted) == .direct, "loopback web port, no grant")
++        check(state.decide(flow(.tcp, "127.0.0.1", 5173, app), matcher: granted) == .engine(grant: grant), "loopback, granted")
++        check(state.decide(flow(.udp, "192.0.2.1", 443, app), matcher: granted) == .close, "UDP 443, granted")
++        check(state.decide(flow(.udp, "192.0.2.1", 443, other), matcher: granted) == .direct, "UDP 443, no grant")
++        check(state.decide(flow(.udp, "192.0.2.1", 53, app), matcher: granted) == .direct, "other UDP, granted")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, nil), matcher: granted) == .direct, "unverified identity")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, "/Applications/Mitten.app/Contents/MacOS/Mitten"), matcher: granted) == .direct, "Mitten")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, "/Applications/Mitten.app/Contents/Helpers/mitmproxy.app/Contents/MacOS/mitmdump"), matcher: granted) == .direct, "the engine")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, "/Applications/Mitten.app.copy/Contents/MacOS/Mitten"), matcher: granted) == .engine(grant: nil), "a sibling of Mitten")
++        let daemon = "/usr/libexec/parsecd"
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, daemon), matcher: granted) == .direct, "system process, hidden")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, "/usr/bin/curl"), matcher: granted) == .engine(grant: nil), "curl is not a system process")
++        state.table = try! RoutingTable.parse(json(["v": 1, "revision": 3, "system": true, "grants": []]))
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, daemon), matcher: granted) == .engine(grant: nil), "system process, shown")
++        check(state.decide(flow(.tcp, "192.0.2.1", 18443, app), matcher: granted) == .direct, "grant revoked")
++        // A signature that changed loses the grant: routed only as any app is.
++        let resigned = GrantMatcher(bundleIdentifier: granted.bundleIdentifier, signing: { .team("ZZZZZ99999") })
++        state.table = table
++        check(state.decide(flow(.tcp, "192.0.2.1", 18443, app), matcher: resigned) == .direct, "re-signed, other port")
++        check(state.decide(flow(.tcp, "192.0.2.1", 443, app), matcher: resigned) == .engine(grant: nil), "re-signed, web port tunnelled")
++    }
++
++    static func loopback() {
++        for host in ["127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "localhost", "::1%lo0"] {
++            check(isLoopbackHost(host), "loopback \(host)")
++        }
++        for host in ["128.0.0.1", "192.0.2.1", "::2", "::ffff:10.0.0.1", "example.com", "fe80::1"] {
++            check(!isLoopbackHost(host), "not loopback \(host)")
++        }
++    }
++
++    static func breakerAndOutcomes() {
++        var breaker = LivenessBreaker()
++        check(!breaker.fail(at: 0), "first failure")
++        check(!breaker.fail(at: 4), "second failure")
++        check(!breaker.fail(at: 10.5), "third, but the first is outside the window")
++        check(breaker.fail(at: 11), "three within ten seconds")
++        check(isLoopbackHost("LOCALHOST."), "hostname case and the DNS root dot keep loopback local")
++        check(isLoopbackHost("localhost."), "a fully qualified loopback name is still loopback")
++        check(HandshakeOutcome(status: 0) == .aborted, "an absent status cannot open a flow")
++        check(HandshakeOutcome(status: 5) == .open, "connected opens")
++        check(HandshakeOutcome(status: 1) == .refused, "refused")
++        check(HandshakeOutcome(status: 2) == .unreachable, "unreachable")
++        check(HandshakeOutcome(status: 3) == .timedOut, "timed out")
++        check(HandshakeOutcome(status: 4) == .aborted, "error aborts")
++        check(HandshakeOutcome(status: 99) == .aborted, "unknown aborts")
++        check(HandshakeDeadline.connect == 2 && HandshakeDeadline.accepted == 2 && HandshakeDeadline.status == 15, "deadlines")
++    }
++
++    static func leaseLatch() {
++        func table(_ revision: Int) -> RoutingTable {
++            try! RoutingTable.parse(json(["v": 1, "revision": revision, "system": false, "grants": []]))
++        }
++        var lease = LeaseState(allApps: true, table: table(1))
++        check(lease.routing && lease.revision == 1, "revision 1 routes")
++        check(lease.apply(.revision(table(2))) == .acknowledge(revision: 2, quiesced: false), "a newer revision is acknowledged")
++        check(lease.table == table(2), "and installed")
++        check(lease.apply(.revision(table(2))) == .end, "the same revision ends the lease")
++        lease = LeaseState(allApps: true, table: table(3))
++        check(lease.apply(nil) == .end, "anything else ends the lease")
++        check(lease.apply(.quiesce) == .acknowledge(revision: 3, quiesced: true), "quiesce is acknowledged")
++        check(!lease.routing, "and latched")
++        check(lease.apply(.revision(table(4))) == .ignore, "no later revision routes again")
++        check(!lease.routing && lease.revision == 3 && lease.table == table(3), "the latch holds")
++        check(lease.apply(.quiesce) == .acknowledge(revision: 3, quiesced: true), "a second quiesce is acknowledged")
++        var pids = LeaseState(allApps: false, table: nil)
++        check(pids.apply(.revision(table(2))) == .end, "PID mode takes no revisions")
++        check(pids.apply(.quiesce) == .acknowledge(revision: 0, quiesced: true), "PID mode quiesces")
++    }
++
++    static func claimLifecycle() {
++        let claims = FlowClaims<NSObject>()
++        let oldTable = try! RoutingTable.parse(json(["v": 1, "revision": 1, "system": false,
++            "grants": [["app": "path:/opt/bin/fixture", "executable": "/opt/bin/fixture", "binding": "unsigned"]]]))
++        let revoked = try! RoutingTable.parse(json(["v": 1, "revision": 2, "system": false, "grants": []]))
++        var lease = LeaseState(allApps: true, table: oldTable)
++        var control = NSObject()
++        func snapshot() -> (NSObject, AllAppsRouting, UInt64)? {
++            guard lease.routing, let table = lease.table else { return nil }
++            return (control, AllAppsRouting(bundle: "/Applications/Mitten.app", table: table), lease.revision)
++        }
++        let matcher = GrantMatcher(bundleIdentifier: { _ in nil }, signing: { .unsigned })
++        for (transport, port) in [(FlowFacts.Transport.tcp, UInt16(18443)), (.udp, 443)] {
++            lease = LeaseState(allApps: true, table: oldTable)
++            let facts = FlowFacts(transport: transport, host: "192.0.2.1", port: port, path: "/opt/bin/fixture")
++            var decisions: [RouteDecision] = []
++            var committed: [RouteDecision] = []
++            let claimed = claims.claim(snapshot: snapshot, resolve: {
++                // The callback has snapshotted the old lease. Install and acknowledge while its
++                // identity check is still in flight, then let the callback commit.
++                let answer = claims.lock.withLock { lease.apply(.revision(revoked)) }
++                check(answer == .acknowledge(revision: 2, quiesced: false), "revocation acknowledged before claim")
++                return facts
++            }, decide: { facts, routing in
++                let decision = routing.decide(facts, matcher: matcher)
++                decisions.append(decision)
++                return decision
++            }, commit: { decision, _, _, revision, _ in
++                check(revision == 2, "claim commits against the new revision")
++                committed.append(decision)
++                return decision != .direct
++            })
++            check(decisions == [transport == .tcp ? .engine(grant: oldTable.grants[0]) : .close, .direct],
++                  "the stale routing decision is evaluated again after acknowledgement")
++            check(!claimed && committed == [.direct], "no old TCP claim or UDP refusal")
++        }
++
++        let unopened = NSObject()
++        let admitted = NSObject()
++        claims.lock.withLock {
++            claims.register(unopened)
++            claims.register(admitted)
++        }
++        check(claims.admit(admitted), "positive admitted-flow control")
++        var dropped: [NSObject] = []
++        var commits = 0
++        let facts = FlowFacts(transport: .tcp, host: "192.0.2.1", port: 443, path: "/opt/bin/fixture")
++        let claimed = claims.claim(snapshot: snapshot, resolve: {
++            let answer = claims.lock.withLock {
++                let answer = lease.apply(.quiesce)
++                dropped = claims.removeUnadmitted()
++                return answer
++            }
++            check(answer == .acknowledge(revision: 2, quiesced: true), "quiesced during claim")
++            return facts
++        }, decide: { $1.decide($0, matcher: matcher) }, commit: { _, _, _, _, _ in
++            commits += 1
++            return true
++        })
++        check(!claimed && commits == 0, "no claim committed after quiesce")
++        check(dropped == [unopened], "quiesce only aborts unopened handshakes")
++        var starts = 0
++        claims.whilePending(unopened) { starts += 1 }
++        check(starts == 0, "a late NewFlow or open cannot start after the pending entry was removed")
++        check(!claims.admit(unopened) && !claims.finish(unopened), "late admission and late failure cannot undo the abort")
++        check(claims.whilePending(admitted) { starts += 1 } && claims.finish(admitted),
++              "the admitted handshake may start and finish during grace")
++
++        lease = LeaseState(allApps: true, table: oldTable)
++        claims.lock.withLock { claims.register(unopened) }
++        let prior = control
++        let nextLease = claims.claim(snapshot: snapshot, resolve: {
++            claims.lock.withLock {
++                control = NSObject()
++                dropped = claims.removeAll()
++            }
++            return facts
++        }, decide: { $1.decide($0, matcher: matcher) }, commit: { _, _, _, _, _ in
++            commits += 1
++            return true
++        })
++        check(prior !== control && dropped == [unopened], "lease rotation drops old pending entries even at the same revision")
++        check(!nextLease && commits == 0 && !claims.finish(unopened), "a claim cannot cross from a lost lease into its successor")
++    }
++
++    static func bundleIdentifiersAndPaths() {
++        let base = NSTemporaryDirectory() + "mitten-policy-tests-\(getpid())"
++        let root = base + "/Example.app"
++        try? FileManager.default.removeItem(atPath: base)
++        try! FileManager.default.createDirectory(atPath: root + "/Contents/MacOS", withIntermediateDirectories: true)
++        defer { try? FileManager.default.removeItem(atPath: base) }
++        func plist(_ id: String) {
++            let data = try! PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id], format: .xml, options: 0)
++            try! data.write(to: URL(fileURLWithPath: root + "/Contents/Info.plist"))
++        }
++        let ids = BundleIdentifiers()
++        check(ids.identifier(atRoot: root) == nil, "no Info.plist")
++        plist("com.example.App")
++        check(ids.identifier(atRoot: root) == "com.example.App", "read")
++        // A replaced bundle is re-read: a new file has a new inode.
++        let replacement = base + "/Info.plist.new"
++        try! PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.other.App"], format: .xml, options: 0)
++            .write(to: URL(fileURLWithPath: replacement))
++        _ = rename(replacement, root + "/Contents/Info.plist")
++        check(ids.identifier(atRoot: root) == "com.other.App", "re-read after replacement")
++
++        FileManager.default.createFile(atPath: root + "/Contents/MacOS/Example", contents: Data())
++        try! FileManager.default.createSymbolicLink(atPath: base + "/Link.app", withDestinationPath: root)
++        let real = canonicalPath(root + "/Contents/MacOS/Example")
++        check(real != nil && canonicalPath(base + "/Link.app/Contents/MacOS/Example") == real, "symlinks resolve to one canonical path")
++        check(canonicalPath(base + "/missing") == nil, "a failed lookup has no path")
++    }
++}
+diff --git a/mitmproxy-macos/redirector/network-extension-tests/IpcReceiveTests.swift b/mitmproxy-macos/redirector/network-extension-tests/IpcReceiveTests.swift
+new file mode 100644
+index 0000000..bcb5d66
+--- /dev/null
++++ b/mitmproxy-macos/redirector/network-extension-tests/IpcReceiveTests.swift
+@@ -0,0 +1,31 @@
++import Foundation
++import Network
++import os
++
++private struct WireCheckFailed: Error {}
++let log = Logger(subsystem: "mitten.tests", category: "ipc")
++
++@main
++enum IpcReceiveTests {
++    static func main() async throws {
++        let connection = NWConnection(to: .unix(path: CommandLine.arguments[1]), using: .tcp)
++        defer { connection.cancel() }
++        try await connection.establish()
++        guard try await connection.receive(ipc: MitmproxyIpc_FlowAccepted.self) != nil,
++              let status = try await connection.receive(ipc: MitmproxyIpc_FlowStatus.self),
++              let expected = Int(CommandLine.arguments[2]),
++              status.status.rawValue == expected else { throw WireCheckFailed() }
++        let relay = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
++            connection.receiveRelayChunk(limit: 256 * 1024) { data, _, error in
++                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: data) }
++            }
++        }
++        guard relay == Data("relay".utf8) else { throw WireCheckFailed() }
++        let terminalError = await withCheckedContinuation { continuation in
++            connection.receiveRelayChunk(limit: 256 * 1024) { _, _, error in
++                continuation.resume(returning: error != nil)
++            }
++        }
++        guard terminalError else { throw WireCheckFailed() }
++    }
++}
+diff --git a/mitmproxy-macos/redirector/network-extension/CapturePolicy.swift b/mitmproxy-macos/redirector/network-extension/CapturePolicy.swift
+new file mode 100644
+index 0000000..305c5c2
+--- /dev/null
++++ b/mitmproxy-macos/redirector/network-extension/CapturePolicy.swift
+@@ -0,0 +1,523 @@
++import Foundation
++
++// Mitten capture policy for the guarded extension: pure types, tested by CapturePolicyTests.swift.
++// Nothing here touches NetworkExtension or the IPC messages, so the builder compiles and runs the
++// tests with swiftc on their own.
++
++/// The web ports routed for every app. Apps with HTTPS enabled are routed on every port.
++let mittenWebPorts: Set<UInt16> = [80, 443, 8080, 8443]
++/// One limit at every layer: the routing part of a policy, serialized.
++let mittenRoutingLimit = 64 * 1024
++let mittenGrantLimit = 256
++let mittenRootLimit = 64
++
++/// Managed All Apps starts get a PID from the authenticated host launcher for this tunnel only.
++/// Ordinary starts still take the engine endpoint from the existing proxy configuration.
++struct CaptureEngineEndpoint {
++    private static let prefix = "/tmp/mitmproxy-"
++    let pid: Int32
++    let path: String
++
++    init?(configuredPath: String?, options: [String: Any]) {
++        if let supplied = options["mittenEnginePID"] {
++            guard options["mittenScope"] as? String == "all", let text = supplied as? String,
++                  text.utf8.count <= 10, let engine = Int32(text), engine > 1, String(engine) == text else { return nil }
++            pid = engine
++            path = Self.prefix + text
++        } else {
++            guard let configuredPath, configuredPath.hasPrefix(Self.prefix),
++                  let engine = Int32(configuredPath.dropFirst(Self.prefix.count)), engine > 1 else { return nil }
++            pid = engine
++            path = configuredPath
++        }
++    }
++}
++
++/// How a grant's approved code signature binds it: a team ID, or unsigned (including ad hoc).
++enum Binding: Equatable, Hashable {
++    case team(String)
++    case apple
++    case unsigned
++
++    init?(_ text: String) {
++        if text == "unsigned" {
++            self = .unsigned
++        } else if text == "apple" {
++            self = .apple
++        } else if text.utf8.count == 10, text.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) {
++            self = .team(text)
++        } else {
++            return nil
++        }
++    }
++
++    var text: String {
++        switch self {
++        case .team(let team): return team
++        case .unsigned: return "unsigned"
++        case .apple: return "apple"
++        }
++    }
++}
++
++/// What the provider verified about a process's code: its validated team, unsigned or ad hoc, or
++/// code that failed validation (which matches no grant).
++enum Signing: Equatable {
++    case team(String)
++    case apple
++    case unsigned
++    case invalid
++
++    func satisfies(_ binding: Binding) -> Bool {
++        switch (self, binding) {
++        case (.team(let team), .team(let bound)): return team == bound
++        case (.unsigned, .unsigned), (.apple, .apple): return true
++        default: return false
++        }
++    }
++}
++
++/// One identity with HTTPS enabled, with the evidence it was approved with.
++struct Grant: Equatable {
++    enum Kind: Equatable {
++        case bundle(id: String, roots: [String])
++        case path(executable: String)
++    }
++
++    let app: String
++    let kind: Kind
++    let binding: Binding
++}
++
++/// A TCP port on either standard loopback address, approved for one signed main executable.
++struct LocalhostRoute: Equatable {
++    let grant: Grant
++    let codeHash: Data
++    let port: UInt16
++}
++
++/// The routing part of a policy revision.
++struct RoutingTable: Equatable {
++    let revision: UInt64
++    let grants: [Grant]
++    /// Whether Apple system processes are routed (Show System Processes).
++    let system: Bool
++    var localhost: [String: LocalhostRoute] = [:]
++    var remoteInspection = false
++
++    enum Problem: Error, Equatable { case tooLarge, invalid }
++
++    /// Parses the routing document the app writes and the engine forwards:
++    /// {"v":1,"revision":N,"system":false,"grants":[{"app":"bundle:ID","roots":[...],"binding":"TEAMID"},
++    ///  {"app":"path:/x","executable":"/x","binding":"unsigned"}]}
++    static func parse(_ data: Data) throws -> RoutingTable {
++        guard data.count <= mittenRoutingLimit else { throw Problem.tooLarge }
++        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
++              let version = object["v"] as? NSNumber, isInteger(version),
++              let revisionNumber = object["revision"] as? NSNumber, isInteger(revisionNumber),
++              revisionNumber.int64Value >= 1,
++              let system = object["system"] as? NSNumber, CFGetTypeID(system) == CFBooleanGetTypeID(),
++              let entries = object["grants"] as? [Any], entries.count <= mittenGrantLimit else {
++            throw Problem.invalid
++        }
++        var grants: [Grant] = []
++        var seen = Set<String>()
++        for entry in entries {
++            guard let grant = Self.grant(entry), seen.insert(grant.app).inserted else { throw Problem.invalid }
++            grants.append(grant)
++        }
++        let base: Set<String> = ["v", "revision", "system", "grants"]
++        var table = RoutingTable(revision: revisionNumber.uint64Value, grants: grants, system: system.boolValue)
++        if version == 1, Set(object.keys) == base { return table }
++        guard Set(object.keys) == base.union(["localhost"]),
++              let routes = object["localhost"] as? [[String: Any]], routes.count <= mittenGrantLimit,
++              (version == 2 && grants.isEmpty && !routes.isEmpty) || (version == 3 && !grants.isEmpty) else {
++            throw Problem.invalid
++        }
++        table.remoteInspection = version == 3
++        seen.removeAll()
++        for route in routes {
++            guard let path = route["path"] as? String, let local = localhostRoute(route, path: path),
++                  seen.insert(local.grant.app).inserted, table.localhost[path] == nil else { throw Problem.invalid }
++            table.localhost[path] = local
++        }
++        return table
++    }
++
++    private static func localhostRoute(_ route: [String: Any], path: String) -> LocalhostRoute? {
++        guard Set(route.keys) == ["app", "path", "team", "cdHash", "port"], validPath(path), !SystemProcesses.contains(path),
++              let app = route["app"] as? String, app.hasPrefix("bundle:"), validBundleID(String(app.dropFirst(7))),
++              let team = route["team"] as? String, let binding = Binding(team), case .team = binding,
++              let number = route["port"] as? NSNumber, isInteger(number), let port = number as? UInt16, port > 0,
++              let text = route["cdHash"] as? String, text.utf8.count == 40,
++              text.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
++        let digits = text.utf8.map { $0 < 58 ? $0 - 48 : $0 - 87 }
++        let hash = Data(stride(from: 0, to: digits.count, by: 2).map { digits[$0] << 4 | digits[$0 + 1] })
++        return LocalhostRoute(grant: Grant(app: app, kind: .path(executable: path), binding: binding),
++                              codeHash: hash, port: port)
++    }
++
++    private static func isInteger(_ number: NSNumber) -> Bool {
++        CFGetTypeID(number) != CFBooleanGetTypeID() && CFNumberIsFloatType(number) == false
++    }
++
++    private static func grant(_ entry: Any) -> Grant? {
++        guard let entry = entry as? [String: Any], let app = entry["app"] as? String,
++              let bindingText = entry["binding"] as? String, let binding = Binding(bindingText) else { return nil }
++        if app.hasPrefix("bundle:") {
++            let id = String(app.dropFirst("bundle:".count))
++            guard Set(entry.keys) == ["app", "roots", "binding"], validBundleID(id),
++                  let roots = entry["roots"] as? [Any], !roots.isEmpty, roots.count <= mittenRootLimit else { return nil }
++            var paths: [String] = []
++            for root in roots {
++                guard let root = root as? String, validPath(root), root.hasSuffix(".app"), !paths.contains(root) else { return nil }
++                paths.append(root)
++            }
++            return Grant(app: app, kind: .bundle(id: id, roots: paths), binding: binding)
++        }
++        if app.hasPrefix("path:") {
++            let path = String(app.dropFirst("path:".count))
++            guard Set(entry.keys) == ["app", "executable", "binding"], validPath(path),
++                  entry["executable"] as? String == path else { return nil }
++            return Grant(app: app, kind: .path(executable: path), binding: binding)
++        }
++        return nil
++    }
++
++    static func validBundleID(_ id: String) -> Bool {
++        !id.isEmpty && id.utf8.count <= 255
++            && id.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 46 }
++    }
++
++    /// An absolute path with no empty, "." or ".." component and no trailing slash.
++    static func validPath(_ path: String) -> Bool {
++        guard path.hasPrefix("/"), path.count > 1, !path.hasSuffix("/"), path.utf8.count <= 4096,
++              !path.utf8.contains(0) else { return false }
++        return path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
++            .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
++    }
++}
++
++/// A routing update from the engine, carried as intercept actions.
++enum PolicyUpdate: Equatable {
++    case revision(RoutingTable)
++    case quiesce
++
++    /// actions: ["!<engine>", "mitten:rev=<n>", "mitten:routing=<percent-encoded JSON>"] or
++    /// ["!<engine>", "mitten:quiesce"]. Anything else is not an update.
++    static func parse(_ actions: [String], engine: Int32) -> PolicyUpdate? {
++        guard actions.first == "!\(engine)" else { return nil }
++        if actions == ["!\(engine)", "mitten:quiesce"] { return .quiesce }
++        guard actions.count == 3, actions[1].hasPrefix("mitten:rev="), actions[2].hasPrefix("mitten:routing="),
++              let revision = UInt64(actions[1].dropFirst("mitten:rev=".count)),
++              String(revision) == actions[1].dropFirst("mitten:rev=".count),
++              let json = String(actions[2].dropFirst("mitten:routing=".count)).removingPercentEncoding,
++              let table = try? RoutingTable.parse(Data(json.utf8)), table.revision == revision else { return nil }
++        return .revision(table)
++    }
++}
++
++/// A lease's installed routing revision and its quiesce latch: what the provider answers each update.
++/// Once quiesced, no later update routes again on that lease; an update that is not newer, or a revision
++/// in PID mode, ends the lease.
++struct LeaseState: Equatable {
++    enum Answer: Equatable {
++        case acknowledge(revision: UInt64, quiesced: Bool)
++        /// Latched: not installed and not acknowledged. The engine's own 2 s limit handles it.
++        case ignore
++        case end
++    }
++
++    let allApps: Bool
++    private(set) var revision: UInt64
++    private(set) var quiesced = false
++    private(set) var table: RoutingTable?
++
++    init(allApps: Bool, table: RoutingTable?) {
++        self.allApps = allApps
++        self.table = table
++        revision = table?.revision ?? 0
++    }
++
++    /// Whether new flows may be claimed.
++    var routing: Bool { !quiesced }
++
++    mutating func apply(_ update: PolicyUpdate?) -> Answer {
++        guard let update else { return .end }
++        switch update {
++        case .quiesce:
++            quiesced = true
++            return .acknowledge(revision: revision, quiesced: true)
++        case .revision(let next):
++            guard allApps else { return .end }
++            if quiesced { return .ignore }
++            guard next.revision > revision else { return .end }
++            revision = next.revision
++            table = next
++            return .acknowledge(revision: next.revision, quiesced: false)
++        }
++    }
++}
++
++/// Pending handshakes and the gate that commits a route decision for the current lease.
++final class FlowClaims<Entry: AnyObject> {
++    let lock = NSLock()
++    private var pending: [ObjectIdentifier: (entry: Entry, admitted: Bool)] = [:]
++
++    /// Routing updates, registration and removal lists all use this lock. Identity lookup and
++    /// route calculation run outside it, then commit only if the observed policy still applies.
++    func claim<Control: AnyObject, Policy, Identity>(
++        snapshot: () -> (Control, Policy, UInt64)?,
++        resolve: () -> Identity?,
++        decide: (Identity, Policy) -> RouteDecision,
++        commit: (RouteDecision, Identity, Policy, UInt64, Control) -> Bool
++    ) -> Bool {
++        guard let (control, initialPolicy, initialRevision) = lock.withLock(snapshot),
++              let identity = resolve() else { return false }
++        var policy = initialPolicy
++        var revision = initialRevision
++        while true {
++            let decision = decide(identity, policy)
++            let result: Bool? = lock.withLock {
++                guard let (currentControl, currentPolicy, currentRevision) = snapshot(),
++                      currentControl === control else { return false }
++                if revision != currentRevision {
++                    policy = currentPolicy
++                    revision = currentRevision
++                    return nil
++                }
++                return commit(decision, identity, policy, revision, control)
++            }
++            if let result { return result }
++        }
++    }
++
++    // The caller holds lock while committing a claim or changing the lease.
++    func register(_ entry: Entry) {
++        pending[ObjectIdentifier(entry)] = (entry, false)
++    }
++
++    func removeUnadmitted() -> [Entry] {
++        let dropped = pending.values.filter { !$0.admitted }.map { $0.entry }
++        for entry in dropped {
++            pending.removeValue(forKey: ObjectIdentifier(entry))
++        }
++        return dropped
++    }
++
++    func removeAll() -> [Entry] {
++        let dropped = pending.values.map { $0.entry }
++        pending.removeAll()
++        return dropped
++    }
++
++    func admit(_ entry: Entry) -> Bool {
++        lock.withLock {
++            let key = ObjectIdentifier(entry)
++            guard pending[key] != nil else { return false }
++            pending[key]?.admitted = true
++            return true
++        }
++    }
++
++    func finish(_ entry: Entry) -> Bool {
++        lock.withLock { pending.removeValue(forKey: ObjectIdentifier(entry)) != nil }
++    }
++
++    @discardableResult
++    func whilePending(_ entry: Entry, _ begin: () -> Void) -> Bool {
++        lock.withLock {
++            guard pending[ObjectIdentifier(entry)] != nil else { return false }
++            begin()
++            return true
++        }
++    }
++}
++
++/// System processes: macOS daemons, agents and services. Command-line tools in /usr/bin and /bin
++/// and app bundles under /Applications and /System/Applications are not system processes.
++enum SystemProcesses {
++    static let prefixes = ["/System/Library/", "/System/Cryptexes/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"]
++
++    static func contains(_ path: String) -> Bool {
++        var path = path
++        // A cryptex mirrors the system layout: classify what it holds by its path inside.
++        if path.hasPrefix("/System/Cryptexes/") {
++            let inner = path.dropFirst("/System/Cryptexes/".count)
++            guard let slash = inner.firstIndex(of: "/") else { return true }
++            path = String(inner[slash...])
++        }
++        if path.hasPrefix("/Applications/") || path.hasPrefix("/System/Applications/") { return false }
++        return prefixes.contains { path.hasPrefix($0) }
++    }
++}
++
++/// Whether a host string names a loopback address.
++func isLoopbackHost(_ host: String) -> Bool {
++    let bare = host.split(separator: "%", maxSplits: 1).first.map(String.init) ?? host
++    let name = bare.lowercased()
++    if name == "localhost" || name == "localhost." { return true }
++    var v4 = in_addr()
++    if inet_pton(AF_INET, bare, &v4) == 1 { return (UInt32(bigEndian: v4.s_addr) >> 24) == 127 }
++    var v6 = in6_addr()
++    if inet_pton(AF_INET6, bare, &v6) == 1 {
++        let bytes = withUnsafeBytes(of: v6) { Array($0) }
++        // ::ffff:127.x.y.z
++        if bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xff && bytes[11] == 0xff { return bytes[12] == 127 }
++        return bytes[0..<15].allSatisfy({ $0 == 0 }) && bytes[15] == 1
++    }
++    return false
++}
++
++/// Matches a verified process against the grants of a routing table.
++struct GrantMatcher {
++    /// The bundle identifier in a bundle's Info.plist now, or nil.
++    let bundleIdentifier: (String) -> String?
++    /// The process's validated code signature; asked only when a grant could match.
++    let signing: () -> Signing
++
++    /// The grant this process matches, or nil. An exact executable grant wins; otherwise the
++    /// outermost bundle root whose bundle still has the granted identifier. Either way the
++    /// process's validated signature must satisfy the grant's binding.
++    func match(path: String, grants: [Grant]) -> Grant? {
++        var candidates: [(grant: Grant, depth: Int)] = []
++        for grant in grants {
++            switch grant.kind {
++            case .path(let executable):
++                if path == executable { candidates.append((grant, -1)) }
++            case .bundle(let id, let roots):
++                for root in roots where path == root || path.hasPrefix(root + "/") {
++                    if bundleIdentifier(root) == id { candidates.append((grant, root.utf8.count)) }
++                }
++            }
++        }
++        guard !candidates.isEmpty else { return nil }
++        let signature = signing()
++        return candidates.filter { signature.satisfies($0.grant.binding) }
++            .min { $0.depth < $1.depth }?.grant
++    }
++}
++
++/// What the provider does with a new flow.
++enum RouteDecision: Equatable {
++    case direct
++    /// Route to the engine, stamped with the grant the provider verified (nil when none).
++    case engine(grant: Grant?)
++    /// Claim the flow and close it (UDP 443 from an app with HTTPS enabled, so QUIC falls back to TCP).
++    case close
++}
++
++/// The facts the provider has about a new flow once it has verified the process.
++struct FlowFacts {
++    enum Transport { case tcp, udp }
++    let transport: Transport
++    let host: String
++    let port: UInt16
++    /// The verified canonical executable path, or nil when the identity could not be verified.
++    let path: String?
++    var codeHash: Data? = nil
++}
++
++/// The All Apps routing state: who is excluded and what is granted.
++struct AllAppsRouting {
++    /// Canonical path of the running Mitten.app; anything under it is never routed.
++    let bundle: String
++    var table: RoutingTable
++
++    func excluded(path: String) -> Bool {
++        path == bundle || path.hasPrefix(bundle + "/")
++    }
++
++    func decide(_ flow: FlowFacts, matcher: GrantMatcher) -> RouteDecision {
++        // An identity that could not be verified is never routed, so it can never be decrypted.
++        guard let path = flow.path, !excluded(path: path) else { return .direct }
++        if !table.system && SystemProcesses.contains(path) { return .direct }
++        if flow.transport == .tcp, flow.host == "127.0.0.1" || flow.host == "::1",
++           let route = table.localhost[path], route.port == flow.port, route.codeHash == flow.codeHash,
++           matcher.signing().satisfies(route.grant.binding) {
++            return .engine(grant: route.grant)
++        }
++        let grant = matcher.match(path: path, grants: table.grants)
++        switch flow.transport {
++        case .udp:
++            return flow.port == 443 && grant != nil ? .close : .direct
++        case .tcp:
++            if isLoopbackHost(flow.host) { return !table.remoteInspection && grant != nil ? .engine(grant: grant) : .direct }
++            if mittenWebPorts.contains(flow.port) || grant != nil { return .engine(grant: grant) }
++            return .direct
++        }
++    }
++}
++
++/// The handshake's deadlines (seconds), from the design's table.
++enum HandshakeDeadline {
++    static let connect: Double = 2
++    static let accepted: Double = 2
++    static let status: Double = 15
++}
++
++/// How the provider closes an unopened flow, by the engine's FlowStatus or a failed step.
++enum HandshakeOutcome: Equatable {
++    case open
++    case refused
++    case unreachable
++    case timedOut
++    case aborted
++
++    /// FlowStatus.Status raw values: REFUSED 1, UNREACHABLE 2, TIMED_OUT 3, CONNECTED 5. Everything else aborts.
++    init(status: Int) {
++        switch status {
++        case 5: self = .open
++        case 1: self = .refused
++        case 2: self = .unreachable
++        case 3: self = .timedOut
++        default: self = .aborted
++        }
++    }
++}
++
++/// Steps 1 and 2 of the handshake measure the engine's liveness, its Python loop included. After
++/// three such failures in ten seconds the provider stops routing (fail-open). Origin failures never count.
++struct LivenessBreaker {
++    static let limit = 3
++    static let window: Double = 10
++    private(set) var failures: [Double] = []
++
++    /// Records a failure at a monotonic time; true when the breaker trips.
++    mutating func fail(at now: Double) -> Bool {
++        failures = failures.filter { now - $0 < Self.window }
++        failures.append(now)
++        return failures.count >= Self.limit
++    }
++}
++
++/// Bundle identifiers read from Info.plist, cached by the file's device, inode and modification time.
++final class BundleIdentifiers {
++    private struct Stamp: Equatable { let device: Int32, inode: UInt64, seconds: Int, nanoseconds: Int }
++    private var cache: [String: (stamp: Stamp, id: String?)] = [:]
++    private let lock = NSLock()
++
++    func identifier(atRoot root: String) -> String? {
++        let plist = root + "/Contents/Info.plist"
++        var info = stat()
++        guard stat(plist, &info) == 0 else { return nil }
++        let stamp = Stamp(device: info.st_dev, inode: info.st_ino, seconds: info.st_mtimespec.tv_sec,
++                          nanoseconds: info.st_mtimespec.tv_nsec)
++        if let cached = lock.withLock({ cache[root] }), cached.stamp == stamp { return cached.id }
++        let id = (try? Data(contentsOf: URL(fileURLWithPath: plist)))
++            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
++            .flatMap { $0["CFBundleIdentifier"] as? String }
++        lock.withLock {
++            if cache.count > 1024 { cache.removeAll() }
++            cache[root] = (stamp, id)
++        }
++        return id
++    }
++}
++
++/// The canonical form of a path (symlinks resolved), or nil.
++func canonicalPath(_ path: String) -> String? {
++    guard let resolved = realpath(path, nil) else { return nil }
++    defer { free(resolved) }
++    return String(cString: resolved)
++}
+diff --git a/mitmproxy-macos/redirector/network-extension/FlowExtensions.swift b/mitmproxy-macos/redirector/network-extension/FlowExtensions.swift
+index 5d12d24..6b41a74 100644
+--- a/mitmproxy-macos/redirector/network-extension/FlowExtensions.swift
++++ b/mitmproxy-macos/redirector/network-extension/FlowExtensions.swift
+@@ -1,66 +1,109 @@
+ import NetworkExtension
+ 
+ 
+-/// Inbound and outbound copying for TCP flows, based on https://developer.apple.com/documentation/networkextension/app_proxy_provider/handling_flow_copying
+-/// This could be a bit nicer with async syntax, but we stick to the callback-style from the example.
+-extension NEAppProxyTCPFlow {
+-    func outboundCopier(_ conn: NWConnection) {
+-        // log.debug("outbound copier: reading...")
+-        readData { data, error in
+-            if error == nil, let readData = data, !readData.isEmpty {
+-                // log.debug("outbound copier: forwarding \(readData.count) bytes.")
+-                conn.send(
+-                    content: readData,
+-                    completion: .contentProcessed({ error in
+-                        if error == nil {
+-                            // log.debug("outbound copier: forward complete.")
+-                            self.outboundCopier(conn)
+-                        } else {
+-                            // log.debug("outbound copier: error copying: \(String(describing: error), privacy: .public)")
+-                            self.closeConnection(conn, error)
+-                        }
+-                    }))
++/// Mitten: copies an opened TCP flow to and from the engine.
++///
++/// When the app finishes sending, the engine connection is half-closed and the response keeps
++/// flowing until the engine closes its side; only an error closes both directions at once. Reads
++/// from the engine take up to 256 KiB. The byte counts are logged at close with the flow ID that
++/// the engine also has, so its tunnel counters can be compared at the same boundary.
++final class TCPRelay {
++    static let readLimit = 256 * 1024
++
++    private let flow: NEAppProxyTCPFlow
++    private let connection: NWConnection
++    private let id: String
++    private let lock = NSLock()
++    private var sent: UInt64 = 0
++    private var received: UInt64 = 0
++    private var outboundDone = false
++    private var inboundDone = false
++    private var finished = false
++
++    init(flow: NEAppProxyTCPFlow, connection: NWConnection, id: String) {
++        self.flow = flow
++        self.connection = connection
++        self.id = id
++    }
++
++    func start() {
++        outbound()
++        inbound()
++    }
++
++    private func outbound() {
++        flow.readData { data, error in
++            if let error {
++                self.finish(error)
++            } else if let data, !data.isEmpty {
++                self.lock.withLock { self.sent += UInt64(data.count) }
++                self.connection.send(content: data, completion: .contentProcessed { error in
++                    if let error { self.finish(error) } else { self.outbound() }
++                })
+             } else {
+-                log.debug(
+-                    "outbound copier end: \(String(describing: data), privacy: .public) \(String(describing: error), privacy: .public)"
+-                )
+-                conn.send(content: nil, isComplete: true, completion: .contentProcessed({ error in
+-                    // log.debug("outbound copier: sent end.")
+-                    self.closeConnection(conn, error)
+-                }))
++                // The app has finished sending. Half-close toward the engine and keep the inbound direction.
++                self.connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
++                                     completion: .contentProcessed { error in
++                    if let error { self.finish(error) } else { self.ended(outbound: true) }
++                })
+             }
+         }
+     }
+ 
+-    func inboundCopier(_ conn: NWConnection) {
+-        conn.receive(minimumIncompleteLength: 1, maximumLength: 8192) {
+-            (data, _, isComplete, error) in
+-            switch (data, isComplete, error) {
+-            case (let data?, _, _):
+-                self.write(data) { error in
+-                    if error == nil {
+-                        self.inboundCopier(conn)
++    private func inbound() {
++        connection.receiveRelayChunk(limit: Self.readLimit) { data, isComplete, receiveError in
++            if let data, !data.isEmpty {
++                self.lock.withLock { self.received += UInt64(data.count) }
++                self.flow.write(data) { writeError in
++                    if let error = writeError ?? receiveError {
++                        self.finish(error)
++                    } else if isComplete {
++                        self.inboundEnded()
+                     } else {
+-                        self.closeConnection(conn, error)
++                        self.inbound()
+                     }
+                 }
+-            case (_, true, _):
+-                self.closeConnection(conn, error)
+-            default:
+-                self.closeConnection(conn, error)
+-                log.info(
+-                    "inbound copier error=\(String(describing: error), privacy: .public) isComplete=\(String(describing: isComplete), privacy: .public)"
+-                )
++            } else if let error = receiveError {
++                self.finish(error)
++            } else if isComplete {
++                self.inboundEnded()
+             }
+         }
+     }
++
++    private func inboundEnded() {
++        // The engine has closed its side: the app reads end of stream after everything before it.
++        flow.closeWriteWithError(nil)
++        ended(outbound: false)
++    }
++
++    private func ended(outbound: Bool) {
++        let done = lock.withLock { () -> Bool in
++            if outbound { outboundDone = true } else { inboundDone = true }
++            return outboundDone && inboundDone
++        }
++        if done { finish(nil) }
++    }
++
++    private func finish(_ error: Error?) {
++        let counts: (UInt64, UInt64)? = lock.withLock {
++            guard !finished else { return nil }
++            finished = true
++            return (sent, received)
++        }
++        guard let (sent, received) = counts else { return }
++        connection.cancel()
++        flow.closeReadWithError(error)
++        flow.closeWriteWithError(error)
++        log.info("mitten flow \(self.id, privacy: .public) closed sent=\(sent, privacy: .public) received=\(received, privacy: .public) error=\(String(describing: error), privacy: .public)")
++    }
+ }
+ 
+ 
+ /// Inbound and outbound copying for UDP flows.
+ /// Async is substantially nicer here because readDatagrams returns multiple datagrams at once.
+ extension NEAppProxyUDPFlow {
+-    func readDatagrams() async throws -> ([Data], [NetworkExtension.NWEndpoint]) {
++    func readLegacyDatagrams() async throws -> ([Data], [NetworkExtension.NWEndpoint]) {
+         return try await withCheckedThrowingContinuation { continuation in
+             readDatagrams { datagrams, endpoints, error in
+                 if let error {
+@@ -80,7 +123,7 @@ extension NEAppProxyUDPFlow {
+             do {
+                 while true {
+                     // log.debug("UDP outbound: receiving...")
+-                    let (datagrams, endpoints) = try await readDatagrams()
++                    let (datagrams, endpoints) = try await readLegacyDatagrams()
+                     if datagrams.isEmpty {
+                         // log.debug("outbound udp copier end")
+                         conn.send(content: nil, isComplete: true, completion: .idempotent)
+diff --git a/mitmproxy-macos/redirector/network-extension/InterceptConf.swift b/mitmproxy-macos/redirector/network-extension/InterceptConf.swift
+deleted file mode 100644
+index 3889334..0000000
+--- a/mitmproxy-macos/redirector/network-extension/InterceptConf.swift
++++ /dev/null
+@@ -1,76 +0,0 @@
+-import Foundation
+-
+-enum Action {
+-    case include(Pattern)
+-    case exclude(Pattern)
+-
+-    init(from string: String) throws {
+-        if string.hasPrefix("!") {
+-            self = .exclude(Pattern(from: String(string.dropFirst())))
+-        } else {
+-            self = .include(Pattern(from: string))
+-        }
+-    }
+-}
+-
+-enum Pattern {
+-    case pid(UInt32)
+-    case process(String)
+-
+-    init(from string: String) {
+-        if let pid = UInt32(string) {
+-            self = .pid(pid)
+-        } else {
+-            self = .process(string)
+-        }
+-    }
+-
+-    func matches(_ processInfo: ProcessInfo) -> Bool {
+-        switch self {
+-        case .pid(let pid):
+-            return processInfo.pid == pid
+-        case .process(let name):
+-            if let processName = processInfo.path {
+-                return processName.contains(name)
+-            } else {
+-                return false 
+-            }
+-        }
+-    }
+-}
+-
+-
+-/// The intercept spec decides whether a TCP/UDP flow should be intercepted or not.
+-class InterceptConf {
+-
+-    private var defaultAction: Bool
+-    private var actions: [Action]
+-    
+-    init(defaultAction: Bool, actions: [Action]) {
+-        self.defaultAction = defaultAction
+-        self.actions = actions
+-    }
+-    
+-    convenience init(from ipc: MitmproxyIpc_InterceptConf) throws {
+-        let actions = try ipc.actions.map { try Action(from: $0) }
+-        let defaultAction = ipc.actions[0].hasPrefix("!")
+-        self.init(defaultAction: defaultAction, actions: actions)
+-    }
+-    
+-    /// Mirrored after the Rust implementation
+-    func shouldIntercept(_ processInfo: ProcessInfo) -> Bool {
+-        var intercept = self.defaultAction
+-        
+-        for action in actions {
+-            switch action {
+-            case .include(let pattern):
+-                intercept = intercept || pattern.matches(processInfo)
+-            case .exclude(let pattern):
+-                intercept = intercept && !pattern.matches(processInfo)
+-            }
+-        }
+-        
+-        return intercept
+-    }
+-
+-}
+diff --git a/mitmproxy-macos/redirector/network-extension/ProcessInfoCache.swift b/mitmproxy-macos/redirector/network-extension/ProcessInfoCache.swift
+deleted file mode 100644
+index f2a7d21..0000000
+--- a/mitmproxy-macos/redirector/network-extension/ProcessInfoCache.swift
++++ /dev/null
+@@ -1,48 +0,0 @@
+-import Foundation
+-
+-struct ProcessInfo {
+-    var pid: UInt32
+-    var path: String?
+-}
+-
+-let PROC_PIDPATHINFO_MAXSIZE = UInt32(MAXPATHLEN * 4)
+-
+-/// An audit token -> (pid, process path) lookup cache.
+-class ProcessInfoCache {
+-    private static var cache: [Data: ProcessInfo] = [:]
+-
+-    static func getInfo(fromAuditToken tokenData: Data?) -> ProcessInfo? {
+-        guard let tokenData = tokenData
+-        else { return nil }
+-
+-        if let cached = cache[tokenData] {
+-            return cached
+-        }
+-
+-        // Data -> audit_token_t
+-        guard tokenData.count == MemoryLayout<audit_token_t>.size
+-        else { return nil }
+-        let token = tokenData.withUnsafeBytes { buf in
+-            buf.baseAddress!.assumingMemoryBound(to: audit_token_t.self).pointee
+-        }
+-
+-        let pid = audit_token_to_pid(token)
+-
+-        // pid -> path
+-        let pathBuffer = UnsafeMutablePointer<UInt8>.allocate(
+-            capacity: Int(PROC_PIDPATHINFO_MAXSIZE))
+-        defer {
+-            pathBuffer.deallocate()
+-        }
+-        let path: String?
+-        if proc_pidpath(pid, pathBuffer, PROC_PIDPATHINFO_MAXSIZE) > 0 {
+-            path = String(cString: pathBuffer)
+-        } else {
+-            path = nil
+-        }
+-
+-        let procInfo = ProcessInfo(pid: UInt32(pid), path: path)
+-        cache[tokenData] = procInfo
+-        return procInfo
+-    }
+-}
+diff --git a/mitmproxy-macos/redirector/network-extension/ProcessVerifier.swift b/mitmproxy-macos/redirector/network-extension/ProcessVerifier.swift
+new file mode 100644
+index 0000000..8d855a9
+--- /dev/null
++++ b/mitmproxy-macos/redirector/network-extension/ProcessVerifier.swift
+@@ -0,0 +1,67 @@
++import Darwin
++import Foundation
++import Security
++
++// Mitten: the verified identity of a flow's process, read from its audit token.
++
++struct VerifiedProcess {
++    let token: Data
++    let pid: pid_t
++    let pidVersion: Int32
++    let euid: uid_t
++    /// The canonical executable path, or nil when it could not be verified.
++    let path: String?
++}
++
++enum ProcessVerifier {
++    /// Reads the audit token's PID, PID version and effective UID, then the executable path with
++    /// proc_pidpath, then the PID version again. If the second read differs or the path cannot be
++    /// read, the path is nil and the identity is unverified.
++    static func verify(_ token: Data?) -> VerifiedProcess? {
++        guard let token, token.count == MemoryLayout<audit_token_t>.size else { return nil }
++        let audit = token.withUnsafeBytes { $0.loadUnaligned(as: audit_token_t.self) }
++        let pid = audit_token_to_pid(audit)
++        let version = audit_token_to_pidversion(audit)
++        guard pid > 0 else { return nil }
++        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
++        var path: String?
++        if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
++            path = canonicalPath(String(cString: buffer))
++        }
++        if pidVersion(pid) != version { path = nil }
++        return VerifiedProcess(token: token, pid: pid, pidVersion: version, euid: audit_token_to_euid(audit), path: path)
++    }
++
++    /// XNU proc_uniqidentifierinfo, as Mitten's ProcessCatalog reads it. The public SDK omits this flavor.
++    static func pidVersion(_ pid: pid_t) -> Int32? {
++        let flavor: Int32 = 17
++        var words = [UInt64](repeating: 0, count: 7)
++        return words.withUnsafeMutableBytes { buffer in
++            let size = Int32(buffer.count)
++            guard proc_pidinfo(pid, flavor, 0, buffer.baseAddress, size) == size else { return nil }
++            return buffer.load(fromByteOffset: 32, as: Int32.self)
++        }
++    }
++
++    /// Validate the live code on every flow that is a candidate for a grant.
++    static func signing(of process: VerifiedProcess) -> Signing {
++        var code: SecCode?
++        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: process.token] as CFDictionary, [], &code) == errSecSuccess,
++              let code else { return .invalid }
++        let validity = SecCodeCheckValidity(code, [], nil)
++        if validity == errSecCSUnsigned { return .unsigned }
++        guard validity == errSecSuccess else { return .invalid }
++        var staticCode: SecStaticCode?
++        var info: CFDictionary?
++        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
++              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
++              let info = info as NSDictionary? else { return .invalid }
++        if let team = info[kSecCodeInfoTeamIdentifier] as? String, !team.isEmpty { return .team(team) }
++        var requirement: SecRequirement?
++        if SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement) == errSecSuccess,
++           let requirement, SecCodeCheckValidity(code, [], requirement) == errSecSuccess { return .apple }
++        let flags = (info[kSecCodeInfoFlags] as? NSNumber)?.uint32Value ?? 0
++        // kSecCodeSignatureAdhoc from Security/CSCommon.h.
++        return flags & 0x0002 != 0 ? .unsigned : .invalid
++    }
++}
+diff --git a/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift b/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift
+index 2718d22..46b5fb9 100644
+--- a/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift
++++ b/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift
+@@ -8,54 +8,143 @@ enum TransparentProxyError: Error {
+     case noRemoteEndpoint
+     case noLocalEndpoint
+     case unexpectedFlow
++    case missingCapturePolicy
++    case unexpectedSelector
+ }
+ 
+-class TransparentProxyProvider: NETransparentProxyProvider {
+-    var unixSocket: String?
+-    var controlChannel: NWConnection?
+-    var spec: InterceptConf?
++/// Mitten's lease: the engine, its acknowledgement socket, the session, the user, and the scope.
++private struct CapturePolicy {
++    enum Scope {
++        /// PID mode: the enrolled members and their PID versions.
++        case members([pid_t: Int32])
++        /// All Apps mode: the UI process (excluded) and the routing state.
++        case allApps(host: pid_t, hostVersion: Int32, routing: AllAppsRouting)
++    }
+ 
+-    override func startProxy(options: [String: Any]? = nil) async throws {
+-        log.debug("Starting proxy...")
+-
+-        guard let unixSocket = self.protocolConfiguration.serverAddress
+-        else { throw TransparentProxyError.serverAddressMissing }
+-        self.unixSocket = unixSocket
+-        log.debug("Establishing control channel via \(unixSocket, privacy: .public)...")
+-        let control = NWConnection(
+-            to: .unix(path: unixSocket),
+-            using: .tcp
+-        )
+-        controlChannel = control
+-        try await control.establish()
+-        control.stateUpdateHandler = { state in
+-            switch state {
+-            case .failed(.posix(.ENETDOWN)):
+-                log.debug("control channel closed, stopping proxy.")
+-                control.forceCancel()
+-                self.cancelProxyWithError(.none)
+-            case .failed(let err):
+-                log.error("control channel failed: \(err, privacy: .public)")
+-                control.forceCancel()
+-                self.cancelProxyWithError(err)
+-            default:
+-                break
++    let enginePath: String
++    let engine: pid_t
++    let rulesPath: String
++    let session: String
++    let uid: uid_t
++    let scope: Scope
++    let expectedActions: [String]
++
++    init(enginePath: String?, options: [String: Any]?) throws {
++        guard let options, let endpoint = CaptureEngineEndpoint(configuredPath: enginePath, options: options),
++              let rules = options["mittenRules"] as? String,
++              rules.hasPrefix("/tmp/mitten."), rules.hasSuffix("/rules"),
++              let session = options["mittenSession"] as? String,
++              session.range(of: #"^[0-9a-fA-F-]{16,64}$"#, options: .regularExpression) != nil,
++              let rawUID = options["mittenUID"] as? String, let uid = uid_t(rawUID) else {
++            throw TransparentProxyError.missingCapturePolicy
++        }
++        let engine = endpoint.pid
++        self.enginePath = endpoint.path
++        self.engine = engine
++        self.rulesPath = rules
++        self.session = session
++        self.uid = uid
++        if options["mittenScope"] as? String == "all" {
++            // All Apps: no process list. The first selector excludes only the engine.
++            guard (options["mittenMembers"] as? String ?? "").isEmpty,
++                  let host = (options["mittenHost"] as? String)?.split(separator: ":", omittingEmptySubsequences: false),
++                  host.count == 2, let hostPID = pid_t(host[0]), hostPID > 1, hostPID != engine,
++                  let hostVersion = Int32(host[1]),
++                  let bundle = options["mittenBundle"] as? String, bundle.hasSuffix(".app"),
++                  let canonical = canonicalPath(bundle), canonical.hasSuffix(".app"),
++                  let routing = (options["mittenScopedRouting"] ?? options["mittenRouting"]) as? String,
++                  let table = try? RoutingTable.parse(Data(routing.utf8)) else {
++                throw TransparentProxyError.missingCapturePolicy
++            }
++            scope = .allApps(host: hostPID, hostVersion: hostVersion, routing: AllAppsRouting(bundle: canonical, table: table))
++            expectedActions = ["!\(engine)"]
++            return
++        }
++        guard let encoded = options["mittenMembers"] as? String else { throw TransparentProxyError.missingCapturePolicy }
++        var members: [pid_t: Int32] = [:]
++        var actions: [String] = []
++        for item in encoded.split(separator: ",", omittingEmptySubsequences: false) {
++            let pair = item.split(separator: ":", omittingEmptySubsequences: false)
++            guard pair.count == 2, let pid = pid_t(pair[0]), pid > 0, pid != engine,
++                  let version = Int32(pair[1]), members.updateValue(version, forKey: pid) == nil else {
++                throw TransparentProxyError.missingCapturePolicy
+             }
++            actions.append(String(pid))
++        }
++        guard !members.isEmpty else { throw TransparentProxyError.missingCapturePolicy }
++        scope = .members(members)
++        expectedActions = actions + ["!\(engine)"]
++    }
++}
++
++/// A TCP flow between handleNewFlow and its open: steps 1 to 4 of the handshake.
++private final class PendingFlow {
++    let flow: NEAppProxyFlow
++    let connection: NWConnection
++    let control: NWConnection
++
++    init(flow: NEAppProxyFlow, connection: NWConnection, control: NWConnection) {
++        self.flow = flow
++        self.connection = connection
++        self.control = control
++    }
++
++    func abort() {
++        flow.closeConnection(connection, NEAppProxyFlowError(.aborted))
++    }
++}
++
++private struct HandshakeTimeout: Error {}
++
++class TransparentProxyProvider: NETransparentProxyProvider, NEAppProxyUDPFlowHandling {
++    private let claims = FlowClaims<PendingFlow>()
++    private var routing: CapturePolicy?
++    private var controlChannel: NWConnection?
++    /// The installed routing revision (All Apps) and the latched quiesce.
++    private var lease = LeaseState(allApps: false, table: nil)
++    private var breaker = LivenessBreaker()
++    private let bundles = BundleIdentifiers()
++    private let clock = ContinuousClock()
++    private let started = ContinuousClock().now
++
++    override func startProxy(options: [String: Any]? = nil) async throws {
++        let policy = try CapturePolicy(enginePath: protocolConfiguration.serverAddress, options: options)
++        let control = NWConnection(to: .unix(path: policy.enginePath), using: .tcp)
++        deactivate()?.forceCancel()
++        claims.lock.withLock {
++            controlChannel = control
++            breaker = LivenessBreaker()
++        }
++        do {
++            try await installRoutes(policy, control: control)
++        } catch {
++            deactivate(control)?.forceCancel()
++            throw error
+         }
++
+         Task {
+             do {
+-                while let spec = try await control.receive(ipc: MitmproxyIpc_InterceptConf.self) {
+-                    log.debug("Received spec: \(String(describing: spec), privacy: .public)")
+-                    self.spec = try InterceptConf(from: spec)
++                // PID mode: a second selector, EOF or failure closes this lease, as before.
++                // Both modes: a quiesce is acknowledged and latched. All Apps: a higher revision is
++                // installed and acknowledged. Anything else closes the lease.
++                while let conf = try await control.receive(ipc: MitmproxyIpc_InterceptConf.self) {
++                    guard try await apply(conf.actions, policy: policy, control: control) else { break }
++                }
++                if let owned = deactivate(control) {
++                    owned.forceCancel()
++                    cancelProxyWithError(nil)
+                 }
+             } catch {
+-                log.error("Error on control channel: \(String(describing: error), privacy: .public)")
+-                control.forceCancel()
+-                self.cancelProxyWithError(error)
++                if let owned = deactivate(control) {
++                    owned.forceCancel()
++                    cancelProxyWithError(error)
++                }
+             }
+         }
+-        log.debug("Established. Applying tunnel settings...")
++    }
+ 
++    private func installRoutes(_ policy: CapturePolicy, control: NWConnection) async throws {
++        try await control.establish()
+         let proxySettings = NETransparentProxyNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
+         proxySettings.includedNetworkRules = [
+             NENetworkRule(
+@@ -70,117 +159,391 @@ class TransparentProxyProvider: NETransparentProxyProvider {
+             )
+         ]
+ 
++        proxySettings.includedNetworkRules?.append(contentsOf: [
++            NENetworkRule(
++                remoteNetworkEndpoint: .hostPort(host: .ipv4(.loopback), port: .any),
++                remotePrefix: 32,
++                localNetworkEndpoint: nil,
++                localPrefix: 0,
++                protocol: .TCP,
++                direction: .outbound
++            ),
++            NENetworkRule(
++                remoteNetworkEndpoint: .hostPort(host: .ipv6(.loopback), port: .any),
++                remotePrefix: 128,
++                localNetworkEndpoint: nil,
++                localPrefix: 0,
++                protocol: .TCP,
++                direction: .outbound
++            ),
++        ])
+         try await setTunnelNetworkSettings(proxySettings)
+-        log.debug("Applied. Proxy start complete.")
++        guard let selector = try await control.receive(ipc: MitmproxyIpc_InterceptConf.self),
++              selector.actions == policy.expectedActions else { throw TransparentProxyError.unexpectedSelector }
++
++        let acknowledgement = NWConnection(to: .unix(path: policy.rulesPath), using: .tcp)
++        defer { acknowledgement.cancel() }
++        try await acknowledgement.establish()
++        try claims.lock.withLock {
++            guard controlChannel === control else { throw CancellationError() }
++            routing = policy
++            if case .allApps(_, _, let state) = policy.scope {
++                lease = LeaseState(allApps: true, table: state.table)
++            } else {
++                lease = LeaseState(allApps: false, table: nil)
++            }
++        }
++        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
++            acknowledgement.send(content: Data((policy.session + "\nscoped-localhost\n").utf8), completion: .contentProcessed { error in
++                if let error {
++                    continuation.resume(throwing: error)
++                } else {
++                    continuation.resume()
++                }
++            })
++        }
++    }
++
++    /// Applies one update from the engine. False ends the lease.
++    private func apply(_ actions: [String], policy: CapturePolicy, control: NWConnection) async throws -> Bool {
++        let update = PolicyUpdate.parse(actions, engine: policy.engine)
++        let (answer, dropped): (LeaseState.Answer, [PendingFlow]) = try claims.lock.withLock {
++            guard controlChannel === control, let current = routing else { throw CancellationError() }
++            let answer = lease.apply(update)
++            switch answer {
++            case .acknowledge(_, true):
++                // Stop claiming new flows for good on this lease; existing flows keep their copiers.
++                // A flow not yet admitted is closed at once.
++                return (answer, claims.removeUnadmitted())
++            case .acknowledge(_, false):
++                if case .allApps(let host, let hostVersion, var state) = current.scope, let table = lease.table {
++                    state.table = table
++                    routing = CapturePolicy(replacing: current, scope: .allApps(host: host, hostVersion: hostVersion, routing: state))
++                }
++            case .end:
++                routing = nil
++            case .ignore:
++                break
++            }
++            return (answer, [])
++        }
++        for flow in dropped { flow.abort() }
++        switch answer {
++        case .acknowledge(let revision, let quiesced):
++            try await control.send(ipc: MitmproxyIpc_PolicyInstalled.with { $0.revision = revision; $0.quiesced = quiesced })
++            return true
++        case .ignore:
++            log.error("mitten: ignoring a routing update after quiesce")
++            return true
++        case .end:
++            return false
++        }
++    }
++
++    private func deactivate(_ expected: NWConnection? = nil) -> NWConnection? {
++        let (connection, dropped): (NWConnection?, [PendingFlow]) = claims.lock.withLock {
++            if let expected, controlChannel !== expected { return (nil, []) }
++            let connection = controlChannel
++            controlChannel = nil
++            routing = nil
++            lease = LeaseState(allApps: false, table: nil)
++            return (connection, claims.removeAll())
++        }
++        // A flow still in the handshake when the lease ends is closed, whatever is left of its deadline.
++        for flow in dropped { flow.abort() }
++        return connection
+     }
+ 
+     override func stopProxy(with reason: NEProviderStopReason) async {
+-        log.debug("stopProxy \(String(describing: reason), privacy: .public)")
+-        self.controlChannel?.forceCancel()
++        deactivate()?.forceCancel()
++    }
++
++    // MARK: Routing
++
++    private func decide(_ process: VerifiedProcess, transport: FlowFacts.Transport, host: String, port: UInt16,
++                        codeHash: Data, policy: CapturePolicy) -> RouteDecision {
++        guard process.euid == policy.uid, process.pid != policy.engine else { return .direct }
++        switch policy.scope {
++        case .members(let members):
++            return members[process.pid] == process.pidVersion ? .engine(grant: nil) : .direct
++        case .allApps(let host_, let hostVersion, let state):
++            if process.pid == host_ && process.pidVersion == hostVersion { return .direct }
++            let matcher = GrantMatcher(bundleIdentifier: bundles.identifier(atRoot:),
++                                       signing: { ProcessVerifier.signing(of: process) })
++            return state.decide(FlowFacts(transport: transport, host: host, port: port, path: process.path,
++                                          codeHash: codeHash), matcher: matcher)
++        }
++    }
++
++    /// Verify identity outside the lock. Commit the claim or refusal under the same lock as
++    /// a routing acknowledgement, and check a new revision before acting on an old decision.
++    private func claim(_ flow: NEAppProxyFlow, transport: FlowFacts.Transport, host: String, port: UInt16,
++                       commit: (RouteDecision, VerifiedProcess, CapturePolicy, UInt64, NWConnection) -> Bool) -> Bool {
++        claims.claim(snapshot: {
++            guard lease.routing, let controlChannel, let routing else { return nil }
++            return (controlChannel, routing, lease.revision)
++        }, resolve: {
++            ProcessVerifier.verify(flow.metaData.sourceAppAuditToken)
++        }, decide: { process, policy in
++            decide(process, transport: transport, host: host, port: port,
++                   codeHash: flow.metaData.sourceAppUniqueIdentifier, policy: policy)
++        }, commit: commit)
+     }
+ 
+     override func handleNewFlow(_ flow: NEAppProxyFlow) -> Bool {
+-        // Called for every new flow that is started.
+-        // We first want to figure out if we want to intercept this one.
+-        // Our intercept specs are based on process name and pid, so we first need to convert from
+-        // audit token to that.
+-        
+-        let processInfo = ProcessInfoCache.getInfo(fromAuditToken: flow.metaData.sourceAppAuditToken)
+-        guard let processInfo = processInfo else {
+-            log.debug("Skipping flow without process info.")
+-            return false
++        guard let tcp = flow as? NEAppProxyTCPFlow,
++              let (host, port) = Self.hostPort(tcp.remoteFlowEndpoint) else { return false }
++        return claim(flow, transport: .tcp, host: host, port: port) { decision, process, policy, revision, control in
++            guard case .engine(let grant) = decision else { return false }
++            let id = UUID().uuidString.lowercased()
++            let message = MitmproxyIpc_NewFlow.with {
++                $0.tcp = MitmproxyIpc_TcpFlow.with {
++                    $0.remoteAddress = MitmproxyIpc_Address.with {
++                        $0.host = host
++                        $0.port = UInt32(port)
++                    }
++                    $0.tunnelInfo = Self.tunnelInfo(process, flow: flow, revision: revision, grant: grant, id: id,
++                                                    allApps: { if case .allApps = policy.scope { return true }; return false }())
++                }
++            }
++            let connection = NWConnection(to: .unix(path: policy.enginePath), using: .tcp)
++            let entry = PendingFlow(flow: flow, connection: connection, control: control)
++            claims.register(entry)
++            Task { await self.handshake(tcp, message: message, pending: entry, id: id) }
++            return true
+         }
+-        log.debug("Handling new flow: \(String(describing: processInfo), privacy: .public)")
++    }
+ 
+-        guard let spec = self.spec else {
+-            log.debug("Skipping flow, no intercept spec provided.")
+-            return false
++    func handleNewUDPFlow(_ flow: NEAppProxyUDPFlow, initialRemoteFlowEndpoint remoteEndpoint: Network.NWEndpoint) -> Bool {
++        guard let (host, port) = Self.hostPort(remoteEndpoint) else { return false }
++        return claim(flow, transport: .udp, host: host, port: port) { decision, process, policy, _, control in
++            switch decision {
++            case .direct:
++                return false
++            case .close:
++                // UDP 443 from an app with HTTPS enabled: its QUIC fails and it falls back to TCP.
++                let error = NEAppProxyFlowError(.refused)
++                flow.closeReadWithError(error)
++                flow.closeWriteWithError(error)
++            case .engine:
++                // PID mode keeps the UDP order: open, connect, send the flow, then copy.
++                guard case .members = policy.scope,
++                      let message = try? Self.udpHandshake(flow, process: process) else { return false }
++                let connection = NWConnection(to: .unix(path: policy.enginePath), using: .tcp)
++                let entry = PendingFlow(flow: flow, connection: connection, control: control)
++                claims.register(entry)
++                Task { await self.openUDP(flow, message: message, pending: entry) }
++            }
++            return true
+         }
+-        guard spec.shouldIntercept(processInfo) else {
+-            log.debug("Flow not in scope, leaving it to the system.")
+-            return false
++    }
++
++    private func openUDP(_ flow: NEAppProxyUDPFlow, message: MitmproxyIpc_NewFlow, pending: PendingFlow) async {
++        let connection = pending.connection
++        do {
++            try await openFlow(pending)
++            try await establish(pending)
++            try await sendNewFlow(message, pending: pending)
++            guard claims.finish(pending) else { return }
++            flow.outboundCopier(connection)
++            flow.inboundCopier(connection)
++        } catch {
++            if claims.finish(pending) {
++                flow.closeConnection(connection, error)
++                log.error("Error handling UDP flow: \(String(describing: error), privacy: .public)")
++            }
++        }
++    }
++
++    /// Start opening under the same lock that removes a pending entry during teardown.
++    private func openFlow(_ entry: PendingFlow) async throws {
++        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
++            let started = claims.whilePending(entry) {
++                entry.flow.open(withLocalFlowEndpoint: nil) { error in
++                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
++                }
++            }
++            if !started { continuation.resume(throwing: CancellationError()) }
+         }
+-        
+-        let message: MitmproxyIpc_NewFlow
++    }
++
++    // MARK: Handshake
++
++    /// Steps 1 to 5: a flow opens only once the engine reports the upstream connected.
++    private func handshake(_ flow: NEAppProxyTCPFlow, message: MitmproxyIpc_NewFlow, pending: PendingFlow, id: String) async {
++        let connection = pending.connection
++        var step = 1
+         do {
+-            message = try self.makeIpcHandshake(flow: flow, processInfo: processInfo)
++            try await within(HandshakeDeadline.connect, connection) {
++                try await self.establish(pending)
++                try await self.sendNewFlow(message, pending: pending)
++            }
++            step = 2
++            let accepted = try await within(HandshakeDeadline.accepted, connection) {
++                try await connection.receive(ipc: MitmproxyIpc_FlowAccepted.self)
++            }
++            guard accepted != nil else { throw IpcError.incompleteRead }
++            guard claims.admit(pending) else { return }
++            step = 4
++            let status = try await within(HandshakeDeadline.status, connection) {
++                try await connection.receive(ipc: MitmproxyIpc_FlowStatus.self)
++            }
++            guard let status else { throw IpcError.incompleteRead }
++            let outcome = HandshakeOutcome(status: status.status.rawValue)
++            guard outcome == .open else {
++                if claims.finish(pending) { close(flow, connection, outcome) }
++                return
++            }
++            try await openFlow(pending)
++            guard claims.finish(pending) else { return }
++            TCPRelay(flow: flow, connection: connection, id: id).start()
+         } catch {
+-            log.error("Failed to create IPC handshake: \(error, privacy: .public), flow=\(flow, privacy: .public)")
+-            return false
++            guard claims.finish(pending) else { return }
++            let timedOut = error is HandshakeTimeout
++            close(flow, connection, step == 4 && timedOut ? .timedOut : .aborted)
++            if step < 4 { livenessFailed(pending.control) }
++            log.info("mitten flow \(id, privacy: .public) handshake step \(step, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+         }
+-        Task {
+-            do {
+-                log.debug("Intercepting...")
+-                try await flow.open(withLocalEndpoint: nil)
+-                
+-                let conn = NWConnection(
+-                    to: .unix(path: self.unixSocket!),
+-                    using: .tcp
+-                )
+-                do {
+-                    try await conn.establish()
+-                } catch {
+-                    flow.closeReadWithError(error)
+-                    flow.closeWriteWithError(error)
+-                    throw error
++    }
++
++    private func establish(_ entry: PendingFlow) async throws {
++        let once = OnceFlag()
++        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
++            let started = claims.whilePending(entry) {
++                let resume: @Sendable (Result<Void, Error>) -> Void = { result in
++                    if once.take() { continuation.resume(with: result) }
+                 }
+-                
+-                try await conn.send(ipc: message)
+-                log.debug("Handshake sent.")
+-                
+-                if let tcp_flow = flow as? NEAppProxyTCPFlow {
+-                    tcp_flow.outboundCopier(conn)
+-                    tcp_flow.inboundCopier(conn)
+-                } else if let udp_flow = flow as? NEAppProxyUDPFlow {
+-                    udp_flow.outboundCopier(conn)
+-                    udp_flow.inboundCopier(conn)
++                let connection = entry.connection
++                connection.stateUpdateHandler = { state in
++                    switch state {
++                    case .ready: resume(.success(()))
++                    case .waiting(let error), .failed(let error): resume(.failure(error))
++                    case .cancelled: resume(.failure(IpcError.connectionCancelled))
++                    default: break
++                    }
+                 }
+-            } catch {
+-                log.error("Error handling flow: \(String(describing: error), privacy: .public)")
+-                flow.closeReadWithError(error)
+-                flow.closeWriteWithError(error)
++                connection.start(queue: DispatchQueue.global())
+             }
++            if !started { continuation.resume(throwing: CancellationError()) }
+         }
+-        return true
+     }
+-    
+-    func makeIpcHandshake(flow: NEAppProxyFlow, processInfo: ProcessInfo) throws -> MitmproxyIpc_NewFlow {
+-        let tunnelInfo = MitmproxyIpc_TunnelInfo.with {
+-            $0.pid = processInfo.pid
+-            if let path = processInfo.path {
+-                $0.processName = path
+-            }
++
++    private func sendNewFlow(_ message: MitmproxyIpc_NewFlow, pending entry: PendingFlow) async throws {
++        try await entry.connection.send(ipc: message) { send in
++            claims.whilePending(entry, send)
+         }
+-        
+-        // Do not use remoteHostname property; for DNS UDP flows that's already pointing at the name that we want to look up.
+-        // log.debug("remoteHostname: \(String(describing: flow.remoteHostname), privacy: .public) flow:\(String(describing: flow), privacy: .public)")
+-    
+-        let message: MitmproxyIpc_NewFlow
+-        if let tcp_flow = flow as? NEAppProxyTCPFlow {
+-            guard let remoteEndpoint = tcp_flow.remoteEndpoint as? NWHostEndpoint else {
+-                throw TransparentProxyError.noRemoteEndpoint
++    }
++
++    private func close(_ flow: NEAppProxyTCPFlow, _ connection: NWConnection, _ outcome: HandshakeOutcome) {
++        connection.cancel()
++        let code: NEAppProxyFlowError.Code
++        switch outcome {
++        case .refused: code = .refused
++        case .unreachable: code = .hostUnreachable
++        case .timedOut: code = .timedOut
++        case .open, .aborted: code = .aborted
++        }
++        let error = NEAppProxyFlowError(code)
++        flow.closeReadWithError(error)
++        flow.closeWriteWithError(error)
++    }
++
++    /// Steps 1 and 2 failing means the engine is not alive. Three in ten seconds: stop routing.
++    private func livenessFailed(_ control: NWConnection) {
++        let elapsed = (clock.now - started).components
++        let now = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
++        let tripped = claims.lock.withLock { controlChannel === control && lease.routing && breaker.fail(at: now) }
++        if tripped, let owned = deactivate(control) {
++            log.error("mitten: the engine failed three liveness checks in ten seconds; every app now connects directly")
++            owned.forceCancel()
++            cancelProxyWithError(nil)
++        }
++    }
++
++    private func within<T>(_ seconds: Double, _ connection: NWConnection, _ operation: @escaping () async throws -> T) async throws -> T {
++        try await withThrowingTaskGroup(of: T.self) { group in
++            group.addTask { try await operation() }
++            group.addTask {
++                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
++                throw HandshakeTimeout()
+             }
+-            // log.debug("remoteEndpoint: \(String(describing: remoteEndpoint), privacy: .public)")
+-            // It would be nice if we could also include info on the local endpoint here, but that's not exposed.
+-            message = MitmproxyIpc_NewFlow.with {
+-                $0.tcp = MitmproxyIpc_TcpFlow.with {
+-                    $0.remoteAddress = MitmproxyIpc_Address.init(endpoint: remoteEndpoint)
+-                    $0.tunnelInfo = tunnelInfo
+-                }
++            defer { group.cancelAll() }
++            do {
++                return try await group.next()!
++            } catch {
++                // The NWConnection callbacks ignore task cancellation: cancelling the connection ends them.
++                connection.cancel()
++                throw error
+             }
+-        } else if let udp_flow = flow as? NEAppProxyUDPFlow {
+-            guard let localEndpoint = udp_flow.localEndpoint as? NWHostEndpoint else {
+-                throw TransparentProxyError.noLocalEndpoint
++        }
++    }
++
++    // MARK: Messages
++
++    /// The host (an address, or a name the app connected by) and port of a flow endpoint.
++    fileprivate static func hostPort(_ endpoint: Network.NWEndpoint) -> (String, UInt16)? {
++        guard case .hostPort(let host, let port) = endpoint else { return nil }
++        switch host {
++        case .name(let name, _): return (name, port.rawValue)
++        case .ipv4(let address): return ("\(address)", port.rawValue)
++        case .ipv6(let address): return ("\(address)", port.rawValue)
++        @unknown default: return nil
++        }
++    }
++
++    private static func tunnelInfo(_ process: VerifiedProcess, flow: NEAppProxyFlow, revision: UInt64, grant: Grant?,
++                                   id: String, allApps: Bool) -> MitmproxyIpc_TunnelInfo {
++        MitmproxyIpc_TunnelInfo.with {
++            $0.pid = UInt32(process.pid)
++            if let path = process.path { $0.processName = path }
++            $0.signingIdentifier = flow.metaData.sourceAppSigningIdentifier
++            $0.pidVersion = UInt32(bitPattern: process.pidVersion)
++            $0.flowID = id
++            if allApps {
++                $0.policyRevision = revision
++                $0.grantedIdentity = grant?.app ?? ""
++                if let grant { $0.teamID = grant.binding.text }
+             }
+-            message = MitmproxyIpc_NewFlow.with {
+-                $0.udp = MitmproxyIpc_UdpFlow.with {
+-                    $0.localAddress = MitmproxyIpc_Address.init(endpoint: localEndpoint)
+-                    $0.tunnelInfo = tunnelInfo
++        }
++    }
++
++    private static func udpHandshake(_ flow: NEAppProxyUDPFlow, process: VerifiedProcess) throws -> MitmproxyIpc_NewFlow {
++        guard let localEndpoint = flow.localEndpoint as? NWHostEndpoint else {
++            throw TransparentProxyError.noLocalEndpoint
++        }
++        return MitmproxyIpc_NewFlow.with {
++            $0.udp = MitmproxyIpc_UdpFlow.with {
++                $0.localAddress = MitmproxyIpc_Address.init(endpoint: localEndpoint)
++                $0.tunnelInfo = MitmproxyIpc_TunnelInfo.with {
++                    $0.pid = UInt32(process.pid)
++                    if let path = process.path { $0.processName = path }
+                 }
+             }
+-        } else {
+-            throw TransparentProxyError.unexpectedFlow
+         }
+-        return message
++    }
++}
++
++private extension CapturePolicy {
++    init(replacing policy: CapturePolicy, scope: Scope) {
++        enginePath = policy.enginePath
++        engine = policy.engine
++        rulesPath = policy.rulesPath
++        session = policy.session
++        uid = policy.uid
++        self.scope = scope
++        expectedActions = policy.expectedActions
++    }
++}
++
++/// True exactly once.
++final class OnceFlag: @unchecked Sendable {
++    private let lock = NSLock()
++    private var taken = false
++
++    func take() -> Bool {
++        lock.withLock {
++            defer { taken = true }
++            return !taken
++        }
+     }
+ }
+diff --git a/mitmproxy-macos/redirector/network-extension/main.swift b/mitmproxy-macos/redirector/network-extension/main.swift
+index e87eacf..7cd962c 100644
+--- a/mitmproxy-macos/redirector/network-extension/main.swift
++++ b/mitmproxy-macos/redirector/network-extension/main.swift
+@@ -2,8 +2,8 @@ import Foundation
+ import NetworkExtension
+ import OSLog
+ 
+-let log = Logger(subsystem: "org.mitmproxy.macos-redirector", category: "extension")
+-let networkExtensionIdentifier = "org.mitmproxy.macos-redirector.network-extension"
++let log = Logger(subsystem: "com.hedworth.Mitten", category: "extension")
++let networkExtensionIdentifier = "com.hedworth.Mitten.NetworkExtension"
+ 
+ autoreleasepool {
+     let version = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String

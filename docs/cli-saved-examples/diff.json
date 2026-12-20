@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "example.test",
+    "state": "offline",
+    "session": "640D7F13-5F5E-4F15-ABFE-7B03214CC9E6",
+    "mode": "savedCapture",
+    "expiresIn": 240
+  },
+  "rows": [
+    {
+      "id": "217C92F7-9879-4CA8-824C-59569A7474E9",
+      "method": "POST",
+      "state": "failed",
+      "status": 422,
+      "milliseconds": 12.5,
+      "sequence": 1
+    },
+    {
+      "id": "ECDA28B7-F866-4469-977A-B8365CD3143F",
+      "method": "GET",
+      "state": "decoded",
+      "status": 201,
+      "milliseconds": 9,
+      "sequence": 2
+    }
+  ],
+  "truncated": false
+}

@@ -1,0 +1,604 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mitten CLI v1 successful stdout record",
+  "description": "One successful command reply or one watch JSON line. Optional properties are omitted, never null. Ordinary replies allow additive v1 evolution. Action-specific replies can restrict additional properties. Check command semantics and authorisation separately.",
+  "type": "object",
+  "required": ["version", "scope", "rows", "truncated"],
+  "not": {"required": ["error"]},
+  "properties": {
+    "version": {"const": 1},
+    "scope": {"$ref": "#/$defs/scope"},
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/row"}},
+    "cursor": {"type": "integer", "minimum": 0, "description": "Opaque incremental position on ordinary flows list and watch. Marked-run lists omit it."},
+    "value": {"type": "string", "description": "Separately authorised top-level JSON error string returned by flows body."},
+    "truncated": {"type": "boolean"},
+    "diagnostics": {
+      "type": "array", "minItems": 2, "maxItems": 6, "uniqueItems": true,
+      "description": "Present for doctor and ordinary client plan. Fixed guidance derived locally from one status/show reply.",
+      "items": {"$ref": "#/$defs/diagnostic"}
+    },
+    "clientPlan": {"$ref": "#/$defs/clientPlan"},
+    "clientSetup": {"$ref": "#/$defs/clientSetup"},
+    "clientRun": {"$ref": "#/$defs/clientRun"},
+    "clientCheck": {"$ref": "#/$defs/clientCheck"},
+    "run": {"$ref": "#/$defs/run"},
+    "operation": {"$ref": "#/$defs/operation"},
+    "offer": {"$ref": "#/$defs/offer"},
+    "explanation": {"$ref": "#/$defs/explanation"}
+  },
+  "allOf": [
+    {
+      "if": {"required": ["clientCheck"]},
+      "then": {
+        "propertyNames": {"enum": ["version", "scope", "rows", "truncated", "clientCheck"]},
+        "properties": {
+          "scope": {"$ref": "#/$defs/clientSetupScope"},
+          "rows": {"maxItems": 0},
+          "truncated": {"const": false}
+        }
+      }
+    },
+    {
+      "if": {"required": ["clientRun"]},
+      "then": {
+        "propertyNames": {"enum": ["version", "scope", "rows", "truncated", "clientRun"]},
+        "properties": {
+          "scope": {"$ref": "#/$defs/clientRunScope"},
+          "rows": {"maxItems": 0},
+          "truncated": {"const": false}
+        },
+        "if": {"properties": {"clientRun": {"properties": {"state": {"const": "accessLost"}}}}},
+        "then": {"properties": {"scope": {"properties": {"expiresIn": {"const": 0}}}}}
+      }
+    },
+    {
+      "if": {"required": ["clientPlan"], "not": {"required": ["clientSetup"]}},
+      "then": {
+        "required": ["diagnostics"],
+        "propertyNames": {"enum": ["version", "scope", "rows", "truncated", "diagnostics", "clientPlan"]},
+        "properties": {
+          "truncated": {"const": false},
+          "rows": {"maxItems": 1, "items": {"propertyNames": {"enum": [
+            "id", "method", "state", "status", "milliseconds", "mocked", "mapped", "streamed", "sequence"
+          ]}}}
+        }
+      }
+    },
+    {
+      "if": {"required": ["clientSetup"]},
+      "then": {
+        "required": ["clientPlan"],
+        "propertyNames": {"enum": ["version", "scope", "rows", "truncated", "clientPlan", "clientSetup"]},
+        "properties": {
+          "scope": {"$ref": "#/$defs/clientSetupScope"},
+          "rows": {"maxItems": 0},
+          "truncated": {"const": false},
+          "clientPlan": {
+            "properties": {
+              "origin": {"$ref": "#/$defs/clientSetupOrigin"},
+              "routeEvidence": {"const": "unknown"}
+            }
+          }
+        },
+        "if": {"properties": {"clientSetup": {"properties": {"runtime": {"const": "node"}}}}},
+        "then": {"properties": {"clientPlan": {"properties": {"runtime": {"const": "node"}}}}},
+        "else": {"properties": {"clientPlan": {"properties": {"runtime": {"const": "curl"}}}}}
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "explanation"
+        ]
+      },
+      "then": {
+        "propertyNames": {
+          "enum": [
+            "version",
+            "scope",
+            "rows",
+            "truncated",
+            "explanation"
+          ]
+        },
+        "properties": {
+          "rows": {
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/row"
+                },
+                {
+                  "propertyNames": {
+                    "enum": [
+                      "id",
+                      "method",
+                      "state",
+                      "status",
+                      "milliseconds",
+                      "mocked",
+                      "mapped",
+                      "streamed",
+                      "sequence"
+                    ]
+                  },
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+                    },
+                    "state": {
+                      "enum": [
+                        "pending",
+                        "decoded",
+                        "failed",
+                        "opaque",
+                        "opaqueClosed",
+                        "opaqueError"
+                      ]
+                    },
+                    "status": {
+                      "minimum": 100,
+                      "maximum": 999
+                    },
+                    "milliseconds": {
+                      "minimum": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "truncated": {
+            "const": false
+          },
+          "scope": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/scope"
+              },
+              {
+                "propertyNames": {
+                  "enum": [
+                    "host",
+                    "state",
+                    "session",
+                    "mode",
+                    "field",
+                    "expiresIn",
+                    "tlsFailure",
+                    "hostInspectionActive"
+                  ]
+                },
+                "properties": {
+                  "mode": {
+                    "const": "allApps"
+                  },
+                  "state": {
+                    "enum": [
+                      "live",
+                      "paused"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "holdQueue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "observed",
+            "unavailable"
+          ]
+        },
+        "phases": {
+          "enum": [
+            [],
+            [
+              "request"
+            ],
+            [
+              "response"
+            ],
+            [
+              "request",
+              "response"
+            ]
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "phases"
+          ],
+          "properties": {
+            "state": {
+              "const": "observed"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unavailable"
+            }
+          },
+          "not": {
+            "required": [
+              "phases"
+            ]
+          }
+        }
+      ]
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "phase",
+        "action",
+        "outcome"
+      ],
+      "properties": {
+        "phase": {
+          "enum": [
+            "request",
+            "response"
+          ]
+        },
+        "action": {
+          "enum": [
+            "mock",
+            "mapRemote",
+            "breakpoint",
+            "rewrite"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "prepared",
+            "unavailable",
+            "routed",
+            "rejected",
+            "failed",
+            "held",
+            "continued",
+            "aborted",
+            "timedOut",
+            "revoked",
+            "clientClosed",
+            "stopped",
+            "stoppedAborted",
+            "rewritten",
+            "skipped"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "phase": {
+              "const": "request"
+            },
+            "action": {
+              "const": "mock"
+            },
+            "outcome": {
+              "enum": [
+                "prepared",
+                "unavailable"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "phase": {
+              "const": "request"
+            },
+            "action": {
+              "const": "mapRemote"
+            },
+            "outcome": {
+              "enum": [
+                "routed",
+                "rejected",
+                "failed"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "rewrite"
+            },
+            "outcome": {
+              "enum": [
+                "rewritten",
+                "skipped"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "breakpoint"
+            },
+            "outcome": {
+              "enum": [
+                "held",
+                "continued",
+                "aborted",
+                "timedOut",
+                "revoked",
+                "clientClosed",
+                "stopped",
+                "stoppedAborted"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decisions",
+        "holdQueue"
+      ],
+      "description": "Recorded classifications and current processed queue observation only; no completeness, rule identity or delivery claim.",
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/decision"
+          },
+          "allOf": [
+            {
+              "if": {
+                "minItems": 2
+              },
+              "then": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "phase": {
+                        "const": "request"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "phase": {
+                        "const": "response"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "holdQueue": {
+          "$ref": "#/$defs/holdQueue"
+        }
+      }
+    },
+    "offer": {
+      "type": "object",
+      "required": ["id", "state"],
+      "properties": {
+        "id": {"type": "string", "format": "uuid", "description": "Idempotency identity for this offer, scoped to its grant."},
+        "state": {"const": "offered", "description": "Only acknowledges an offer; reveals no user action or UI state. Open Capture → Manage CLI Access in Mitten within one minute."}
+      }
+    },
+    "clientPlan": {
+      "type": "object", "additionalProperties": false,
+      "description": "Local planning only. No command, proxy credential, active listener port or grant contents.",
+      "required": ["runtime", "executableOnPath", "nodeProxyFlag", "origin", "routeEvidence",
+                   "clientTrust", "route", "approval", "trust", "nextStep", "undo"],
+      "properties": {
+        "runtime": {"enum": ["node", "curl"]},
+        "runtimeVersion": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,4})(\\.(0|[1-9][0-9]{0,4})){2}$",
+                           "description": "Supplied by the caller. The CLI never launches a runtime to verify it."},
+        "executableOnPath": {"type": "boolean"},
+        "nodeProxyFlag": {"enum": ["documented", "unsupported", "unknown", "notApplicable"]},
+        "origin": {"type": "string", "maxLength": 267, "pattern": "^https://([a-z0-9.-]+|\\[[a-f0-9:]+\\])(:[1-9][0-9]{0,4})?$"},
+        "routeEvidence": {"enum": ["unknown", "sharedHost"]},
+        "clientTrust": {"const": "unknown"},
+        "route": {"type": "string", "maxLength": 256},
+        "configuration": {"type": "string", "maxLength": 256},
+        "approval": {"type": "string", "maxLength": 256},
+        "trust": {"type": "string", "maxLength": 256},
+        "nextStep": {"type": "string", "maxLength": 256},
+        "undo": {"type": "string", "maxLength": 256},
+        "project": {"$ref": "#/$defs/clientProject"}
+      },
+      "if": {"required": ["project"]},
+      "then": {"properties": {"runtime": {"const": "node"}}}
+    },
+    "clientProject": {
+      "type": "object", "additionalProperties": false,
+      "description": "Local declarations from a selected Node.js directory. They do not establish the test’s runtime, HTTP client, route or trust.",
+      "required": ["versionEvidence", "clientLibraries"],
+      "properties": {
+        "versionEvidence": {"enum": ["exact", "same", "unknown", "conflicting"],
+          "description": "A unique exact declaration with no caller-supplied version, agreement with the caller, no recognized exact declaration, or disagreement among exact declarations or with the caller."},
+        "nodeVersion": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,4})(\\.(0|[1-9][0-9]{0,4})){2}(?![\\s\\S])",
+          "description": "The normalized project version if all recognized exact declarations agree. Separate from runtimeVersion."},
+        "clientLibraries": {"type": "array", "uniqueItems": true,
+          "items": {"enum": ["axios", "got", "node-fetch", "superagent", "undici"]},
+          "description": "Known dependency names found in package.json. Presence does not establish that the test uses that library."}
+      },
+      "allOf": [
+        {"if": {"properties": {"versionEvidence": {"enum": ["exact", "same"]}}},
+         "then": {"required": ["nodeVersion"]}},
+        {"if": {"properties": {"versionEvidence": {"const": "unknown"}}},
+         "then": {"not": {"required": ["nodeVersion"]}}}
+      ]
+    },
+    "clientSetup": {
+      "type": "object", "additionalProperties": false,
+      "description": "Present only in the plan authorised by a separate Client Setup grant. The authorised origin, runtime and host agree with the plan and scope.",
+      "required": ["origin", "runtime", "port", "requiresPassword", "publicCASHA256"],
+      "properties": {
+        "origin": {"$ref": "#/$defs/clientSetupOrigin"},
+        "runtime": {"enum": ["node", "curl"]},
+        "port": {"type": "integer", "minimum": 1024, "maximum": 65535, "description": "Confirmed HTTP proxy port at 127.0.0.1."},
+        "requiresPassword": {"type": "boolean", "description": "Authentication mode of this listener run."},
+        "publicCASHA256": {"type": "string", "pattern": "^[0-9A-F]{64}(?![\\s\\S])", "description": "Uppercase hexadecimal SHA-256 fingerprint of Mitten’s public CA certificate."}
+      }
+    },
+    "clientSetupOrigin": {
+      "type": "string", "maxLength": 267,
+      "description": "Canonical HTTPS origin with a DNS hostname and optional non-default destination port.",
+      "pattern": "^https://(?=[a-z0-9.-]{1,253}(?::|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*(?!(?:[0-9]+|0x[0-9a-f]*)(?::|$))[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::(?!443$)(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?![\\s\\S])"
+    },
+    "clientCheck": {
+      "type": "object", "additionalProperties": false,
+      "description": "Latest marked connection snapshot. Only a unique decoded exchange can include HTTP status and flags.",
+      "required": ["id", "origin", "runtime", "state"],
+      "properties": {
+        "id": {"$ref": "#/$defs/clientRunScope/properties/session"},
+        "origin": {"$ref": "#/$defs/clientSetupOrigin"},
+        "runtime": {"enum": ["curl", "node"]},
+        "state": {"enum": ["unobserved", "pending", "opaque", "failed", "ambiguous", "incomplete", "decoded"]},
+        "status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "mocked": {"type": "boolean"},
+        "mapped": {"type": "boolean"},
+        "streamed": {"type": "boolean"}
+      },
+      "if": {"properties": {"state": {"const": "decoded"}}},
+      "then": {"required": ["status", "mocked", "mapped", "streamed"]},
+      "else": {"propertyNames": {"enum": ["id", "origin", "runtime", "state"]}}
+    },
+    "clientRun": {
+      "type": "object", "additionalProperties": false,
+      "description": "Local child outcome and one proxy CONNECT observation. No TLS, HTTP status or origin delivery is implied.",
+      "required": ["id", "origin", "runtime", "state", "connection", "cleanedUp"],
+      "properties": {
+        "id": {"$ref": "#/$defs/clientRunScope/properties/session"},
+        "origin": {"$ref": "#/$defs/clientSetupOrigin"},
+        "runtime": {"enum": ["curl", "node"]},
+        "state": {"enum": ["exited", "signalled", "cancelled", "timedOut", "accessLost", "launchFailed"]},
+        "exitCode": {"type": "integer", "minimum": 0, "maximum": 255},
+        "signal": {"type": "integer", "minimum": 1, "maximum": 31},
+        "connection": {"enum": ["unobserved", "refused", "proxyAuthentication", "connected", "failed"]},
+        "checkRequested": {"const": true},
+        "cleanedUp": {"type": "boolean", "description": "The relay closed and the foreground process group was cleaned up, or launch never started. Detached processes and test side effects are outside this check."}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"state": {"const": "exited"}}},
+          "then": {"required": ["exitCode"]}, "else": {"not": {"required": ["exitCode"]}}
+        },
+        {
+          "if": {"properties": {"state": {"const": "signalled"}}},
+          "then": {"required": ["signal"]}, "else": {"not": {"required": ["signal"]}}
+        }
+      ]
+    },
+    "clientSetupScope": {
+      "allOf": [
+        {"$ref": "#/$defs/clientRunScope"},
+        {"properties": {"expiresIn": {"minimum": 1}}}
+      ]
+    },
+    "clientRunScope": {
+      "type": "object", "additionalProperties": false,
+      "required": ["host", "state", "session", "mode", "expiresIn", "hostInspectionActive"],
+      "properties": {
+        "host": {
+          "type": "string", "maxLength": 253,
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*(?!(?:[0-9]+|0x[0-9a-f]*)$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?![\\s\\S])"
+        },
+        "state": {"const": "live"},
+        "session": {"type": "string", "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![\\s\\S])"},
+        "mode": {"const": "proxyListener"},
+        "expiresIn": {"type": "integer", "minimum": 0, "maximum": 300},
+        "hostInspectionActive": {"const": true}
+      }
+    },
+    "diagnostic": {
+      "type": "object", "additionalProperties": false,
+      "required": ["code", "guidance"],
+      "properties": {
+        "code": {"enum": ["readOnly", "captureControl", "live", "paused", "ready", "starting", "stopping", "stopped", "captureFailed", "offlineParcel", "hostApproved", "hostNotApproved", "hostApprovalUnknown", "loopbackChecks", "markedRuns", "historicalClientTLS", "historicalUpstreamTLS", "pending", "decoded", "failed", "opaque", "opaqueClosed", "opaqueError"]},
+        "guidance": {"type": "string", "maxLength": 256, "description": "Fixed client text for the associated stable code."}
+      }
+    },
+    "scope": {
+      "type": "object",
+      "required": ["host", "state", "session", "mode", "expiresIn"],
+      "properties": {
+        "host": {"type": "string", "description": "Normalised shared host without a port or URL path."},
+        "state": {"enum": ["offline", "live", "paused", "ready", "starting", "stopping", "stopped", "failed"]},
+        "session": {"type": "string", "description": "Grant session identity. Do not infer capture or engine IDs."},
+        "mode": {"enum": ["parcel", "allApps", "proxyListener", "project"]},
+        "field": {"const": "error"},
+        "expiresIn": {"type": "integer", "minimum": 0, "maximum": 300},
+        "tlsFailure": {"enum": ["clientTLS", "serverTLS"]},
+        "hostInspectionActive": {"type": "boolean"},
+        "runOrigin": {"type": "string", "description": "Exact HTTPS Loopback origin for marked sharing."},
+        "captureControl": {"const": true, "description": "Present only for separately approved capture control."}
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": ["id", "method", "state", "mocked", "mapped", "streamed", "sequence"],
+      "properties": {
+        "id": {"type": "string", "description": "Grant-local row identity. Repeated IDs update earlier evidence."},
+        "method": {"enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE", "TLS", "OTHER"]},
+        "state": {"enum": ["pending", "decoded", "failed", "opaque", "opaqueClosed", "opaqueError", "removed"]},
+        "status": {"type": "integer"},
+        "milliseconds": {"type": "number"},
+        "app": {"type": "string"},
+        "mocked": {"type": "boolean"},
+        "mapped": {"type": "boolean"},
+        "streamed": {"type": "boolean"},
+        "sequence": {"type": "integer", "minimum": 1, "description": "Admission order within this share or marked run. Retained on updates and removals."},
+        "replayOf": {"type": "string", "description": "Shared original ID for the offline Parcel replay when available."}
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["id", "state", "matched", "pending", "reasons"],
+      "properties": {
+        "id": {"type": "string"},
+        "state": {"enum": ["ready", "observed", "empty", "partial", "cancelled"]},
+        "marker": {"type": "string", "description": "Fresh correlation label, present only in runs begin readiness."},
+        "expiresIn": {"type": "integer", "minimum": 0, "maximum": 60},
+        "matched": {"type": "integer", "minimum": 0},
+        "pending": {"type": "integer", "minimum": 0, "maximum": 100},
+        "reasons": {"type": "array", "uniqueItems": true, "items": {"enum": ["timeout", "pending", "limit", "evicted", "loss"]}}
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": ["id", "action", "state"],
+      "properties": {
+        "id": {"type": "string"},
+        "action": {"enum": ["captureStart", "capturePause", "captureResume", "captureStop"]},
+        "state": {"const": "succeeded", "description": "Pending and failed operations are not printed as successful stdout."}
+      }
+    }
+  }
+}

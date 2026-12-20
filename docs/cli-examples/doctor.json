@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "share-1",
+    "mode": "allApps",
+    "expiresIn": 240,
+    "tlsFailure": "clientTLS",
+    "hostInspectionActive": false
+  },
+  "rows": [
+    {
+      "id": "row-1",
+      "method": "TLS",
+      "state": "opaque",
+      "mocked": false,
+      "mapped": false,
+      "streamed": false,
+      "sequence": 1
+    }
+  ],
+  "truncated": false,
+  "diagnostics": [
+    {
+      "code": "readOnly",
+      "guidance": "CLI sharing is read-only. HTTPS inspection requires separate approval."
+    },
+    {
+      "code": "live",
+      "guidance": "Sharing includes only new matching requests. Earlier rows and local replays are excluded. Status alone cannot establish whether a request was sent."
+    },
+    {
+      "code": "hostNotApproved",
+      "guidance": "The exact host has no current approval. Whether an app or endpoint approval covers this connection is unknown. Review HTTPS access in Mitten."
+    },
+    {
+      "code": "historicalClientTLS",
+      "guidance": "A client-side TLS failure was reported for this host during sharing. It does not identify this row or establish a current failure or cause. Review client CA trust or pinning with the developer."
+    },
+    {
+      "code": "opaque",
+      "guidance": "The open TLS tunnel has no decoded HTTP details. Review inspection approval and client trust in Mitten. The client may need to open a fresh connection."
+    }
+  ]
+}

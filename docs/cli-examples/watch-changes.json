@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "share-example",
+    "mode": "allApps",
+    "expiresIn": 240
+  },
+  "rows": [
+    {
+      "id": "row-1",
+      "method": "POST",
+      "state": "decoded",
+      "status": 201,
+      "milliseconds": 15,
+      "app": "Example Client",
+      "mocked": false,
+      "mapped": false,
+      "streamed": false,
+      "sequence": 1
+    },
+    {
+      "id": "row-1",
+      "method": "POST",
+      "state": "removed",
+      "status": 201,
+      "milliseconds": 15,
+      "app": "Example Client",
+      "mocked": false,
+      "mapped": false,
+      "streamed": false,
+      "sequence": 1
+    }
+  ],
+  "truncated": false,
+  "cursor": 5
+}

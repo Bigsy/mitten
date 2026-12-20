@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "example.test",
+    "state": "offline",
+    "session": "640D7F13-5F5E-4F15-ABFE-7B03214CC9E6",
+    "mode": "savedCapture",
+    "expiresIn": 240
+  },
+  "rows": [
+    {
+      "id": "ECDA28B7-F866-4469-977A-B8365CD3143F",
+      "method": "TLS",
+      "state": "opaqueEnded",
+      "sequence": 2
+    },
+    {
+      "id": "217C92F7-9879-4CA8-824C-59569A7474E9",
+      "method": "POST",
+      "state": "interrupted",
+      "status": 422,
+      "sequence": 1
+    }
+  ],
+  "truncated": false
+}

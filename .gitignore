@@ -1,0 +1,52 @@
+.DS_Store
+DerivedData/
+xcuserdata/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.xcresult/
+*.xcarchive/
+
+# Local agent instructions, sessions and working notes
+AGENTS.md
+/.pod/
+/.codex/
+/.claude/
+/PLAN.md
+/PLAN-*.md
+/docs/**/PLAN.md
+/docs/proxyman-parity.md
+/docs/capture-everything/proxyman-reference.png
+
+# Local test evidence and exploratory work
+/Verification/
+/Fixtures/explicit-proxy-spike/
+/CaptureLoad
+
+# Local configuration, signing material and capture exports
+.env
+.env.*
+!.env.example
+*.p12
+*.provisionprofile
+*.mobileprovision
+*.har
+*.mitten
+!Fixtures/browser-session.har
+!Fixtures/Parcel Sample.mitten
+
+# Local VM, first-use and preview tools
+/Makefile.local
+/Scripts/deploy-vm.py
+/Scripts/reset-first-use.py
+/Scripts/reset-ftu.py
+/Scripts/reset-ftu.sh
+/Scripts/ResetAccountCA.swift
+/Scripts/build-fixture-client.sh
+/Scripts/verify-busy-preview.py
+/Fixtures/ParcelClient.swift
+/Tests/test_deploy_vm.py
+/Tests/test_deploy_engine.py
+/Tests/test_reset_first_use.py
+/Tests/test_reset_ftu.py

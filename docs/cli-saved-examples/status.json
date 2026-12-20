@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "example.test",
+    "state": "offline",
+    "session": "640D7F13-5F5E-4F15-ABFE-7B03214CC9E6",
+    "mode": "savedCapture",
+    "expiresIn": 240
+  },
+  "rows": [],
+  "truncated": false
+}

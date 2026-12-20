@@ -1,0 +1,66 @@
+{
+  "hosts": [
+    {"host":"*.example.test","valid":true},
+    {"host":"*.xn--caf-dma.test","valid":true},
+    {"host":"api.example.test","valid":true},
+    {"host":"192.0.2.1","valid":true},
+    {"host":"[2001:db8::1]","valid":true},
+    {"host":"*","valid":false},
+    {"host":"*.EXAMPLE.test","valid":false},
+    {"host":"*.example.test.","valid":false},
+    {"host":"*.*.example.test","valid":false},
+    {"host":"api.*.example.test","valid":false},
+    {"host":"*example.test","valid":false},
+    {"host":"*.example.test:8443","valid":false},
+    {"host":"*.192.0.2.1","valid":false},
+    {"host":"*.[2001:db8::1]","valid":false},
+    {"host":"*..example.test","valid":false},
+    {"host":"*.example.test/orders","valid":false}
+  ],
+  "exactURLs": [
+    {"url":"https://api.example.test:000443/orders?escape=%2F","valid":true},
+    {"url":"http://[fe80::1%25%65n0]:8080/orders","valid":true},
+    {"url":"http://café.example/orders","valid":true},
+    {"url":"http://api%2Eexample.test/orders","valid":true},
+    {"url":"http://api.example.test:0/orders","valid":false},
+    {"url":"http://api.example.test:65536/orders","valid":false},
+    {"url":"http://api.example.test:/orders","valid":false},
+    {"url":"http://api.example.test/orders today","valid":false},
+    {"url":"http://api.example.test/orders#fragment","valid":false},
+    {"url":"http://user@api.example.test/orders","valid":false},
+    {"url":"http://api%2Gexample.test/orders","valid":false},
+    {"url":"http://[fe80::1%25%GG]/orders","valid":false},
+    {"url":"http://[192.0.2.1]/orders","valid":false}
+  ],
+  "paths": [
+    {"path":"/orders","valid":true},
+    {"path":"/orders/*","valid":true},
+    {"path":"/café/*","valid":true},
+    {"path":"/a?\u0301","valid":false},
+    {"path":"/a*\u0301","valid":false}
+  ],
+  "rules": [
+    {"id":"wide","match":{"kind":"pattern","host":"*.example.test","path":"/*"}},
+    {"id":"prefix","match":{"kind":"pattern","host":"*.example.test","path":"/v1/*"}},
+    {"id":"prefix-tie","match":{"kind":"pattern","host":"*.example.test","path":"/v1/*"}},
+    {"id":"port","match":{"kind":"pattern","host":"*.example.test","port":8443,"path":"/*"}},
+    {"id":"narrow","match":{"kind":"pattern","host":"*.api.example.test","path":"/v1/*"}},
+    {"id":"fixed","match":{"kind":"pattern","host":"api.example.test","path":"/*"}},
+    {"id":"exact","match":{"kind":"exact","method":"GET","url":"https://api.example.test/v1/orders"}},
+    {"id":"idna","match":{"kind":"pattern","host":"*.xn--caf-dma.test","path":"/*"}},
+    {"id":"unicode","match":{"kind":"pattern","host":"*.example.test","path":"/café"}}
+  ],
+  "requests": [
+    {"url":"https://api.example.test/v1/orders","matches":["wide","prefix","prefix-tie","fixed","exact"],"winner":"exact"},
+    {"url":"https://API.EXAMPLE.TEST./v1/orders?item=2","matches":["wide","prefix","prefix-tie","fixed"],"winner":"fixed"},
+    {"url":"https://west.api.example.test/v1/orders","matches":["wide","prefix","prefix-tie","narrow"],"winner":"narrow"},
+    {"url":"http://web.example.test/v1/orders","matches":["wide","prefix","prefix-tie"],"winner":"prefix"},
+    {"url":"https://web.example.test:8443/v1/orders","matches":["port"],"winner":"port"},
+    {"url":"https://example.test/v1/orders","matches":[]},
+    {"url":"https://badexample.test/v1/orders","matches":[]},
+    {"url":"https://example.test.other/v1/orders","matches":[]},
+    {"url":"https://example.test@elsewhere.test/v1/orders","matches":[]},
+    {"url":"https://sub.xn--caf-dma.test/orders","matches":["idna"],"winner":"idna"},
+    {"url":"https://web.example.test/café?\u0301","matches":["wide","unicode"],"winner":"unicode"}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "offline",
+    "session": "share-example",
+    "mode": "parcel",
+    "expiresIn": 240,
+    "field": "error"
+  },
+  "rows": [
+    {
+      "id": "row-1",
+      "method": "POST",
+      "state": "decoded",
+      "status": 422,
+      "milliseconds": 12.5,
+      "app": "Example Client",
+      "mocked": false,
+      "mapped": false,
+      "streamed": false,
+      "sequence": 1
+    }
+  ],
+  "truncated": false,
+  "value": "quantity must be positive"
+}

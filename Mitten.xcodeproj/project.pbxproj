@@ -1,0 +1,483 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0B5700000000000000000004 /* orbstack_relay.py in Resources */ = {isa = PBXBuildFile; fileRef = 0B5700000000000000000003 /* orbstack_relay.py */; };
+		0E5E00000000000000000002 /* mitten_all_apps.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000001 /* mitten_all_apps.py */; };
+		0E5E00000000000000000004 /* mitten_bodies.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000003 /* mitten_bodies.py */; };
+		0E5E00000000000000000006 /* mitten_breakpoints.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000005 /* mitten_breakpoints.py */; };
+		0E5E00000000000000000008 /* mitten_bridge.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000007 /* mitten_bridge.py */; };
+		0E5E0000000000000000000A /* mitten_common.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000009 /* mitten_common.py */; };
+		0E5E0000000000000000000C /* mitten_local_project.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E0000000000000000000B /* mitten_local_project.py */; };
+		0E5E0000000000000000000E /* mitten_loopback.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E0000000000000000000D /* mitten_loopback.py */; };
+		0E5E00000000000000000010 /* mitten_policy.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E0000000000000000000F /* mitten_policy.py */; };
+		0E5E00000000000000000012 /* mitten_rules.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000011 /* mitten_rules.py */; };
+		A90000000000000000000002 /* mitten_conditions.py in Resources */ = {isa = PBXBuildFile; fileRef = A90000000000000000000001 /* mitten_conditions.py */; };
+		0E5E00000000000000000014 /* mitten_spool.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000013 /* mitten_spool.py */; };
+		0E5E00000000000000000016 /* mitten_rule_hooks.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000015 /* mitten_rule_hooks.py */; };
+		0E5E00000000000000000018 /* mitten_tunnels.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000017 /* mitten_tunnels.py */; };
+		0E5E0000000000000000001A /* mitten_websocket.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E00000000000000000019 /* mitten_websocket.py */; };
+		0E5E0000000000000000001C /* mitten_simulation_transport.py in Resources */ = {isa = PBXBuildFile; fileRef = 0E5E0000000000000000001B /* mitten_simulation_transport.py */; };
+		100000000000000000000036 /* mitten_events.py in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000013 /* mitten_events.py */; };
+		1B5A70000000000000000002 /* Parcel Sample.mitten in Resources */ = {isa = PBXBuildFile; fileRef = 1B5A70000000000000000001 /* Parcel Sample.mitten */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		10000000000000000000003C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 100000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 100000000000000000000002;
+			remoteInfo = Mitten;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0B5700000000000000000003 /* orbstack_relay.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = orbstack_relay.py; sourceTree = "<group>"; };
+		0E5E00000000000000000001 /* mitten_all_apps.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_all_apps.py; sourceTree = "<group>"; };
+		0E5E00000000000000000003 /* mitten_bodies.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_bodies.py; sourceTree = "<group>"; };
+		0E5E00000000000000000005 /* mitten_breakpoints.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_breakpoints.py; sourceTree = "<group>"; };
+		0E5E00000000000000000007 /* mitten_bridge.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_bridge.py; sourceTree = "<group>"; };
+		0E5E00000000000000000009 /* mitten_common.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_common.py; sourceTree = "<group>"; };
+		0E5E0000000000000000000B /* mitten_local_project.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_local_project.py; sourceTree = "<group>"; };
+		0E5E0000000000000000000D /* mitten_loopback.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_loopback.py; sourceTree = "<group>"; };
+		0E5E0000000000000000000F /* mitten_policy.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_policy.py; sourceTree = "<group>"; };
+		0E5E00000000000000000011 /* mitten_rules.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_rules.py; sourceTree = "<group>"; };
+		A90000000000000000000001 /* mitten_conditions.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_conditions.py; sourceTree = "<group>"; };
+		0E5E00000000000000000013 /* mitten_spool.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_spool.py; sourceTree = "<group>"; };
+		0E5E00000000000000000015 /* mitten_rule_hooks.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_rule_hooks.py; sourceTree = "<group>"; };
+		0E5E00000000000000000017 /* mitten_tunnels.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_tunnels.py; sourceTree = "<group>"; };
+		0E5E00000000000000000019 /* mitten_websocket.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_websocket.py; sourceTree = "<group>"; };
+		0E5E0000000000000000001B /* mitten_simulation_transport.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_simulation_transport.py; sourceTree = "<group>"; };
+		100000000000000000000013 /* mitten_events.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = mitten_events.py; sourceTree = "<group>"; };
+		100000000000000000000014 /* Mitten.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mitten.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		100000000000000000000015 /* MittenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MittenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1B5A70000000000000000001 /* Parcel Sample.mitten */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Parcel Sample.mitten"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5C0000000000000000000011 /* Exceptions for "Mitten" folder in "Mitten" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			additionalCompilerFlagsByRelativePath = {
+				Vendor/zstd/zstddeclib.c = "-O2";
+			};
+			membershipExceptions = (
+				App/Info.plist,
+				Vendor/zstd/README.md,
+			);
+			target = 100000000000000000000002 /* Mitten */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5C0000000000000000000001 /* Mitten */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C0000000000000000000011 /* Exceptions for "Mitten" folder in "Mitten" target */,
+			);
+			path = Mitten;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000003 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		100000000000000000000038 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		10000000000000000000003B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		100000000000000000000016 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				100000000000000000000014 /* Mitten.app */,
+				100000000000000000000015 /* MittenTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		10000000000000000000001D = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000001 /* Mitten */,
+				5C0000000000000000000004 /* Engine */,
+				5C0000000000000000000005 /* Fixtures */,
+				5C0000000000000000000003 /* Tests */,
+				100000000000000000000016 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000004 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				0E5E00000000000000000001 /* mitten_all_apps.py */,
+				0E5E00000000000000000003 /* mitten_bodies.py */,
+				0E5E00000000000000000005 /* mitten_breakpoints.py */,
+				0E5E00000000000000000007 /* mitten_bridge.py */,
+				0E5E00000000000000000009 /* mitten_common.py */,
+				100000000000000000000013 /* mitten_events.py */,
+				0E5E0000000000000000000B /* mitten_local_project.py */,
+				0E5E0000000000000000000D /* mitten_loopback.py */,
+				0E5E0000000000000000000F /* mitten_policy.py */,
+				0E5E00000000000000000015 /* mitten_rule_hooks.py */,
+				0E5E00000000000000000011 /* mitten_rules.py */,
+				A90000000000000000000001 /* mitten_conditions.py */,
+				0E5E0000000000000000001B /* mitten_simulation_transport.py */,
+				0E5E00000000000000000013 /* mitten_spool.py */,
+				0E5E00000000000000000017 /* mitten_tunnels.py */,
+				0E5E00000000000000000019 /* mitten_websocket.py */,
+				0B5700000000000000000003 /* orbstack_relay.py */,
+			);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000005 /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				1B5A70000000000000000001 /* Parcel Sample.mitten */,
+			);
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		100000000000000000000002 /* Mitten */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 100000000000000000000023 /* Build configuration list for PBXNativeTarget "Mitten" */;
+			buildPhases = (
+				100000000000000000000034 /* Sources */,
+				100000000000000000000037 /* Resources */,
+				100000000000000000000038 /* Frameworks */,
+				500000000000000000000001 /* Bundle capture runtime */,
+				500000000000000000000002 /* Bundle CLI */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000001 /* Mitten */,
+			);
+			name = Mitten;
+			productName = Mitten;
+			productReference = 100000000000000000000014 /* Mitten.app */;
+			productType = "com.apple.product-type.application";
+		};
+		100000000000000000000003 /* MittenTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 100000000000000000000026 /* Build configuration list for PBXNativeTarget "MittenTests" */;
+			buildPhases = (
+				10000000000000000000003A /* Sources */,
+				10000000000000000000003B /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				10000000000000000000003D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000003 /* Tests */,
+			);
+			name = MittenTests;
+			productName = MittenTests;
+			productReference = 100000000000000000000015 /* MittenTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		100000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					100000000000000000000003 = {
+						TestTargetID = 100000000000000000000002;
+					};
+				};
+			};
+			buildConfigurationList = 100000000000000000000020 /* Build configuration list for PBXProject "Mitten" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 10000000000000000000001D;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 100000000000000000000016 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				100000000000000000000002 /* Mitten */,
+				100000000000000000000003 /* MittenTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		100000000000000000000037 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0E5E00000000000000000002 /* mitten_all_apps.py in Resources */,
+				0E5E00000000000000000004 /* mitten_bodies.py in Resources */,
+				0E5E00000000000000000006 /* mitten_breakpoints.py in Resources */,
+				0E5E00000000000000000008 /* mitten_bridge.py in Resources */,
+				0E5E0000000000000000000A /* mitten_common.py in Resources */,
+				100000000000000000000036 /* mitten_events.py in Resources */,
+				0E5E0000000000000000000C /* mitten_local_project.py in Resources */,
+				0E5E0000000000000000000E /* mitten_loopback.py in Resources */,
+				0E5E00000000000000000010 /* mitten_policy.py in Resources */,
+				0E5E00000000000000000016 /* mitten_rule_hooks.py in Resources */,
+				0E5E00000000000000000012 /* mitten_rules.py in Resources */,
+				A90000000000000000000002 /* mitten_conditions.py in Resources */,
+				0E5E0000000000000000001C /* mitten_simulation_transport.py in Resources */,
+				0E5E00000000000000000014 /* mitten_spool.py in Resources */,
+				0E5E00000000000000000018 /* mitten_tunnels.py in Resources */,
+				0E5E0000000000000000001A /* mitten_websocket.py in Resources */,
+				0B5700000000000000000004 /* orbstack_relay.py in Resources */,
+				1B5A70000000000000000002 /* Parcel Sample.mitten in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		500000000000000000000002 /* Bundle CLI */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Scripts/mitten",
+				"$(SRCROOT)/Scripts/bundle-cli.py",
+				"$(SRCROOT)/skills/mitten/SKILL.md",
+				"$(SRCROOT)/docs/cli.md",
+				"$(SRCROOT)/docs/cli-output-v1.schema.json",
+				"$(SRCROOT)/docs/cli-saved-output-v1.schema.json",
+				"$(SRCROOT)/docs/cli-websocket-output-v1.schema.json",
+				"$(SRCROOT)/docs/local-project-session.md",
+				"$(SRCROOT)/docs/proxy-listener.md",
+			);
+			name = "Bundle CLI";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CLI/mitten",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/SKILL.md",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/references/cli.md",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/references/cli-output-v1.schema.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/references/cli-saved-output-v1.schema.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/references/cli-websocket-output-v1.schema.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/references/local-project-session.md",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AgentSkill/mitten/references/proxy-listener.md",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Scripts/bundle-cli.py\"\n";
+		};
+		500000000000000000000001 /* Bundle capture runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle capture runtime";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/Contents/Helpers/mitmproxy.app",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CaptureRuntime",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Scripts/bundle-runtime.py\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		100000000000000000000034 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		10000000000000000000003A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		10000000000000000000003D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 100000000000000000000002 /* Mitten */;
+			targetProxy = 10000000000000000000003C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		10000000000000000000001E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 9;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Mitten/Vendor/zstd";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		10000000000000000000001F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 9;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Mitten/Vendor/zstd";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		100000000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Mitten/App/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				OTHER_LDFLAGS = "$(inherited) -liconv";
+				PRODUCT_BUNDLE_IDENTIFIER = com.hedworth.Mitten.Debug;
+				PRODUCT_NAME = Mitten;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		100000000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Mitten/App/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				OTHER_LDFLAGS = "$(inherited) -liconv";
+				PRODUCT_BUNDLE_IDENTIFIER = com.hedworth.Mitten;
+				PRODUCT_NAME = Mitten;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		100000000000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hedworth.MittenTests;
+				PRODUCT_NAME = MittenTests;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mitten.app/Contents/MacOS/Mitten";
+			};
+			name = Debug;
+		};
+		100000000000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hedworth.MittenTests;
+				PRODUCT_NAME = MittenTests;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mitten.app/Contents/MacOS/Mitten";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		100000000000000000000020 /* Build configuration list for PBXProject "Mitten" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				10000000000000000000001E /* Debug */,
+				10000000000000000000001F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		100000000000000000000023 /* Build configuration list for PBXNativeTarget "Mitten" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				100000000000000000000021 /* Debug */,
+				100000000000000000000022 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		100000000000000000000026 /* Build configuration list for PBXNativeTarget "MittenTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				100000000000000000000024 /* Debug */,
+				100000000000000000000025 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 100000000000000000000001 /* Project object */;
+}

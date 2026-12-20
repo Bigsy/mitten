@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mitten WebSocket CLI v1 output",
+  "description": "One ws reply, one ws watch --jsonl line, or the array emitted by ws watch.",
+  "oneOf": [
+    { "$ref": "#/$defs/reply" },
+    { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/reply" } }
+  ],
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "required": ["host", "saved", "permissions", "expiresIn"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1, "maxLength": 253 },
+        "saved": { "type": "boolean" },
+        "expiresIn": { "type": "integer", "minimum": 1, "maximum": 300 },
+        "permissions": {
+          "type": "object",
+          "required": ["payloads", "send", "breakpoints"],
+          "properties": {
+            "payloads": { "type": "boolean" },
+            "send": { "type": "boolean" },
+            "breakpoints": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "required": ["sequence", "timestamp", "direction", "kind", "byteCount", "truncated"],
+      "properties": {
+        "sequence": { "type": "integer", "minimum": 1 },
+        "timestamp": { "type": "number", "minimum": 0 },
+        "direction": { "enum": ["sent", "received"] },
+        "kind": { "enum": ["text", "binary"] },
+        "byteCount": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" },
+        "text": { "type": "string" },
+        "base64": { "type": "string", "contentEncoding": "base64" },
+        "injected": { "type": "boolean" },
+        "edited": { "type": "boolean" },
+        "dropped": { "type": "boolean" },
+        "originalByteCount": { "type": "integer", "minimum": 0 }
+      },
+      "not": { "required": ["text", "base64"] }
+    },
+    "connection": {
+      "type": "object",
+      "required": ["id", "state", "opened", "secure", "retained", "omitted"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "state": { "enum": ["open", "closed", "ended"] },
+        "opened": { "type": "number", "minimum": 0 },
+        "secure": { "type": "boolean" },
+        "retained": { "type": "integer", "minimum": 0 },
+        "omitted": { "type": "integer", "minimum": 0 },
+        "closed": { "type": "number", "minimum": 0 },
+        "code": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "reason": { "type": "string" },
+        "breakpoint": { "enum": ["armed", "held"] },
+        "held": { "$ref": "#/$defs/message" },
+        "expires": { "type": "number" }
+      }
+    },
+    "reply": {
+      "type": "object",
+      "required": ["version", "scope", "connections", "messages", "more", "gap"],
+      "properties": {
+        "version": { "const": 1 },
+        "scope": { "$ref": "#/$defs/scope" },
+        "connections": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/connection" } },
+        "messages": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/message" } },
+        "cursor": { "type": "integer", "minimum": 0 },
+        "more": { "type": "boolean" },
+        "gap": { "type": "boolean" },
+        "result": { "enum": ["sent", "replayed", "armed", "cancelled", "resumed", "dropped"] }
+      }
+    }
+  }
+}

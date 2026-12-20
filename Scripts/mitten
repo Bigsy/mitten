@@ -1,0 +1,95 @@
+#!/bin/sh
+
+# bundle-cli.py changes this literal in the shipped copy, never based on the
+# environment or filename. A copied/misplaced packaged wrapper must fail closed.
+bundled_cli=false
+
+bad_location() {
+    printf '%s\n' 'mitten: Mitten.app CLI location is invalid. Use its Contents/Resources/CLI/mitten wrapper; MITTEN_APP cannot select another app.' >&2
+    exit 7
+}
+
+if [ "$bundled_cli" = true ]; then
+    location=$0
+    case "$location" in
+        */*) ;;
+        *)
+            # Ordinary PATH execution supplies a resolved path. For `sh mitten`,
+            # only a cwd file is unambiguous: shell script lookup through PATH
+            # can include non-executable files that executable lookup skips.
+            [ -f "./$location" ] || bad_location
+            location=./$location
+            ;;
+    esac
+    # Resolve directory and file symlinks without trusting tools from PATH.
+    # The sentinel slash preserves trailing newlines; no lossy path conversion.
+    hops=0
+    while :; do
+        case "$location" in
+            /*) ;;
+            *) location=./$location ;;
+        esac
+        directory=${location%/*}
+        name=${location##*/}
+        directory=$(CDPATH= cd -P "$directory" 2>/dev/null && printf '%s/' "$PWD") || bad_location
+        directory=${directory%/}
+        location=$directory/$name
+        [ -L "$location" ] || break
+        [ "$hops" -lt 40 ] || bad_location
+        hops=$((hops + 1))
+        target=$(/usr/bin/readlink -n "$location" 2>/dev/null && printf '/') || bad_location
+        target=${target%/}
+        case "$target" in
+            /*) location=$target ;;
+            *) location=$directory/$target ;;
+        esac
+    done
+    [ -f "$location" ] && [ -x "$location" ] || bad_location
+    case "$location" in
+        */Contents/Resources/CLI/mitten) app=${location%/Contents/Resources/CLI/mitten} ;;
+        *) bad_location ;;
+    esac
+    [ -n "$app" ] || bad_location
+    # A wrapper belongs to this app even after a move or rename. Explicit
+    # overrides may name it through an alias, but cannot redirect execution.
+    if [ -n "${MITTEN_APP:-}" ]; then
+        case "$MITTEN_APP" in
+            /*) override=$MITTEN_APP ;;
+            *) override=./$MITTEN_APP ;;
+        esac
+        override=$(CDPATH= cd -P "$override" 2>/dev/null && printf '%s/' "$PWD") || bad_location
+        [ "${override%/}" = "$app" ] || bad_location
+    fi
+    # Do not let an interior executable or marker symlink select another app.
+    for component in Contents/MacOS Contents/MacOS/Mitten Contents/Info.plist; do
+        [ ! -L "$app/$component" ] || bad_location
+    done
+elif [ -n "${MITTEN_APP:-}" ]; then
+    app=$MITTEN_APP
+elif [ -x /Applications/Mitten.app/Contents/MacOS/Mitten ]; then
+    app=/Applications/Mitten.app
+else
+    app=${HOME}/Applications/Mitten.app
+fi
+
+case "$app" in
+    /*) ;;
+    *) app=./$app ;;
+esac
+executable=$app/Contents/MacOS/Mitten
+if [ ! -f "$executable" ] || [ ! -x "$executable" ]; then
+    printf '%s\n' 'mitten: Mitten.app is unavailable. Set MITTEN_APP to its location.' >&2
+    exit 4
+fi
+
+plist=$app/Contents/Info.plist
+# Extraction also accepts JSON on some macOS versions. Require a property list.
+if [ ! -f "$plist" ] ||
+    ! /usr/bin/plutil -lint -s -- "$plist" >/dev/null 2>&1 ||
+    ! version=$(/usr/bin/plutil -extract MittenCLIProtocolVersion raw -expect integer -o - -- "$plist" 2>/dev/null) ||
+    [ "$version" != 1 ]; then
+    printf '%s\n' 'mitten: Mitten.app is incompatible with this CLI wrapper. Rebuild Mitten or set MITTEN_APP to a compatible build.' >&2
+    exit 7
+fi
+
+exec "$executable" --cli "$@"

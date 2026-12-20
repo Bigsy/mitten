@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "share-example",
+    "mode": "allApps",
+    "expiresIn": 240
+  },
+  "rows": [],
+  "truncated": false,
+  "cursor": 3
+}

@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an improvement to a debugging workflow.
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples and keep private traffic and credentials out of the issue.
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to do?
+      description: Describe the debugging workflow and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: improvement
+    attributes:
+      label: What would help?
+      description: Describe what you would like to be able to do and how you would use it.

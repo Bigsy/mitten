@@ -1,0 +1,12 @@
+{
+  "mitmproxy": "12.3.2",
+  "mitmproxy_commit": "55693767ddd05553d052d1d3be50bcdd9dcd91ac",
+  "mitmproxy_rs": "0.12.16",
+  "mitmproxy_rs_commit": "029c0b30bcd4d27875eeaa6c08f54dc1c919fc01",
+  "archives": {
+    "arm64": {
+      "url": "https://downloads.mitmproxy.org/12.3.2/mitmproxy-12.3.2-macos-arm64.tar.gz",
+      "sha256": "4ed01ce49be12ba56c0f07f209fd720bfaeab97309e8567709b02078b2971bd8"
+    }
+  }
+}

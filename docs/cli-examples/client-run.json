@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "D4CF531B-9557-46E6-9803-FB06528F10E6",
+    "mode": "proxyListener",
+    "expiresIn": 225,
+    "hostInspectionActive": true
+  },
+  "rows": [],
+  "truncated": false,
+  "clientRun": {
+    "id": "881EC78F-F3E8-453B-9537-67F0CFB2CD69",
+    "origin": "https://api.example.test:8443",
+    "runtime": "node",
+    "state": "exited",
+    "exitCode": 1,
+    "connection": "connected",
+    "cleanedUp": true
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "policy": {
+    "revision": 1,
+    "development": true,
+    "apps": [
+      {
+        "app": "bundle:com.example.Parcel",
+        "roots": ["/Applications/Parcel.app"],
+        "binding": "ABCDE12345",
+        "developmentCode": {
+          "path": "/Applications/Parcel.app/Contents/MacOS/Parcel",
+          "cdHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    ],
+    "httpsApps": [],
+    "httpsDomains": [],
+    "system": true,
+    "paused": false,
+    "localhostPorts": {
+      "bundle:com.example.Parcel": 31005
+    }
+  },
+  "routing": {
+    "v": 2,
+    "revision": 1,
+    "system": true,
+    "grants": [],
+    "localhost": [
+      {
+        "app": "bundle:com.example.Parcel",
+        "path": "/Applications/Parcel.app/Contents/MacOS/Parcel",
+        "team": "ABCDE12345",
+        "cdHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "port": 31005
+      }
+    ]
+  },
+  "legacy": {
+    "v": 1,
+    "revision": 1,
+    "system": true,
+    "grants": []
+  }
+}

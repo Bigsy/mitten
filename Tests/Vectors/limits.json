@@ -1,0 +1,13 @@
+{
+  "about": "Limits the app and the engine each enforce, so a rule or policy the app accepts is one the engine accepts. Tests/test_vectors.py checks Engine/mitten_events.py and the app's constants in Mitten/Model/SavedMockBodyStore.swift, Mitten/Capture/EngineControl.swift and Mitten/Capture/CapturePolicy.swift against these values, and EngineControlTests.testSharedLimitsMatchTheEngine checks the app's.",
+  "limits": {
+    "mockEditableBytes": 4194304,
+    "mockBodyBytes": 16777216,
+    "rules": 64,
+    "commandBytes": 524288,
+    "policyIdentities": 256,
+    "policyRoots": 64,
+    "policyDomains": 512,
+    "routingBytes": 65536
+  }
+}

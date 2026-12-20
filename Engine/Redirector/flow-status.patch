@@ -1,0 +1,1990 @@
+diff --git a/mitmproxy-macos/redirector/ipc/mitmproxy_ipc.pb.swift b/mitmproxy-macos/redirector/ipc/mitmproxy_ipc.pb.swift
+index 283ea57..75c7c43 100644
+--- a/mitmproxy-macos/redirector/ipc/mitmproxy_ipc.pb.swift
++++ b/mitmproxy-macos/redirector/ipc/mitmproxy_ipc.pb.swift
+@@ -68,12 +68,73 @@ struct MitmproxyIpc_TunnelInfo: Sendable {
+   /// Clears the value of `processName`. Subsequent reads from it will return its default value.
+   mutating func clearProcessName() {self._processName = nil}
+ 
++  /// Mitten: the provider's verified identity of the flow's process and the policy it routed under.
++  var signingIdentifier: String {
++    get {return _signingIdentifier ?? String()}
++    set {_signingIdentifier = newValue}
++  }
++  /// Returns true if `signingIdentifier` has been explicitly set.
++  var hasSigningIdentifier: Bool {return self._signingIdentifier != nil}
++  /// Clears the value of `signingIdentifier`. Subsequent reads from it will return its default value.
++  mutating func clearSigningIdentifier() {self._signingIdentifier = nil}
++
++  var pidVersion: UInt32 {
++    get {return _pidVersion ?? 0}
++    set {_pidVersion = newValue}
++  }
++  /// Returns true if `pidVersion` has been explicitly set.
++  var hasPidVersion: Bool {return self._pidVersion != nil}
++  /// Clears the value of `pidVersion`. Subsequent reads from it will return its default value.
++  mutating func clearPidVersion() {self._pidVersion = nil}
++
++  var policyRevision: UInt64 {
++    get {return _policyRevision ?? 0}
++    set {_policyRevision = newValue}
++  }
++  /// Returns true if `policyRevision` has been explicitly set.
++  var hasPolicyRevision: Bool {return self._policyRevision != nil}
++  /// Clears the value of `policyRevision`. Subsequent reads from it will return its default value.
++  mutating func clearPolicyRevision() {self._policyRevision = nil}
++
++  var grantedIdentity: String {
++    get {return _grantedIdentity ?? String()}
++    set {_grantedIdentity = newValue}
++  }
++  /// Returns true if `grantedIdentity` has been explicitly set.
++  var hasGrantedIdentity: Bool {return self._grantedIdentity != nil}
++  /// Clears the value of `grantedIdentity`. Subsequent reads from it will return its default value.
++  mutating func clearGrantedIdentity() {self._grantedIdentity = nil}
++
++  var teamID: String {
++    get {return _teamID ?? String()}
++    set {_teamID = newValue}
++  }
++  /// Returns true if `teamID` has been explicitly set.
++  var hasTeamID: Bool {return self._teamID != nil}
++  /// Clears the value of `teamID`. Subsequent reads from it will return its default value.
++  mutating func clearTeamID() {self._teamID = nil}
++
++  var flowID: String {
++    get {return _flowID ?? String()}
++    set {_flowID = newValue}
++  }
++  /// Returns true if `flowID` has been explicitly set.
++  var hasFlowID: Bool {return self._flowID != nil}
++  /// Clears the value of `flowID`. Subsequent reads from it will return its default value.
++  mutating func clearFlowID() {self._flowID = nil}
++
+   var unknownFields = SwiftProtobuf.UnknownStorage()
+ 
+   init() {}
+ 
+   fileprivate var _pid: UInt32? = nil
+   fileprivate var _processName: String? = nil
++  fileprivate var _signingIdentifier: String? = nil
++  fileprivate var _pidVersion: UInt32? = nil
++  fileprivate var _policyRevision: UInt64? = nil
++  fileprivate var _grantedIdentity: String? = nil
++  fileprivate var _teamID: String? = nil
++  fileprivate var _flowID: String? = nil
+ }
+ 
+ /// Packet or intercept spec (Windows pipe to redirector)
+@@ -276,6 +337,107 @@ struct MitmproxyIpc_Address: Sendable {
+   init() {}
+ }
+ 
++/// The engine's event loop has admitted the connection.
++struct MitmproxyIpc_FlowAccepted: Sendable {
++  // SwiftProtobuf.Message conformance is added in an extension below. See the
++  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
++  // methods supported on all messages.
++
++  var unknownFields = SwiftProtobuf.UnknownStorage()
++
++  init() {}
++}
++
++/// Mitten: engine to extension on a TCP flow socket, written once after FlowAccepted.
++/// The extension opens the app's flow only for CONNECTED; relayed bytes follow it.
++struct MitmproxyIpc_FlowStatus: Sendable {
++  // SwiftProtobuf.Message conformance is added in an extension below. See the
++  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
++  // methods supported on all messages.
++
++  var status: MitmproxyIpc_FlowStatus.Status = .unspecified
++
++  var message: String {
++    get {return _message ?? String()}
++    set {_message = newValue}
++  }
++  /// Returns true if `message` has been explicitly set.
++  var hasMessage: Bool {return self._message != nil}
++  /// Clears the value of `message`. Subsequent reads from it will return its default value.
++  mutating func clearMessage() {self._message = nil}
++
++  var unknownFields = SwiftProtobuf.UnknownStorage()
++
++  enum Status: SwiftProtobuf.Enum, Swift.CaseIterable {
++    typealias RawValue = Int
++    case unspecified // = 0
++    case refused // = 1
++    case unreachable // = 2
++    case timedOut // = 3
++    case error // = 4
++    case connected // = 5
++    case UNRECOGNIZED(Int)
++
++    init() {
++      self = .unspecified
++    }
++
++    init?(rawValue: Int) {
++      switch rawValue {
++      case 0: self = .unspecified
++      case 1: self = .refused
++      case 2: self = .unreachable
++      case 3: self = .timedOut
++      case 4: self = .error
++      case 5: self = .connected
++      default: self = .UNRECOGNIZED(rawValue)
++      }
++    }
++
++    var rawValue: Int {
++      switch self {
++      case .unspecified: return 0
++      case .refused: return 1
++      case .unreachable: return 2
++      case .timedOut: return 3
++      case .error: return 4
++      case .connected: return 5
++      case .UNRECOGNIZED(let i): return i
++      }
++    }
++
++    // The compiler won't synthesize support with the UNRECOGNIZED case.
++    static let allCases: [MitmproxyIpc_FlowStatus.Status] = [
++      .unspecified,
++      .refused,
++      .unreachable,
++      .timedOut,
++      .error,
++      .connected,
++    ]
++
++  }
++
++  init() {}
++
++  fileprivate var _message: String? = nil
++}
++
++/// Mitten: extension to engine on the control channel, after a routing update has been installed.
++struct MitmproxyIpc_PolicyInstalled: Sendable {
++  // SwiftProtobuf.Message conformance is added in an extension below. See the
++  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
++  // methods supported on all messages.
++
++  var revision: UInt64 = 0
++
++  var quiesced: Bool = false
++
++  var unknownFields = SwiftProtobuf.UnknownStorage()
++
++  init() {}
++}
++
+ // MARK: - Code below here is support for the SwiftProtobuf runtime.
+ 
+ fileprivate let _protobuf_package = "mitmproxy_ipc"
+@@ -327,6 +489,12 @@ extension MitmproxyIpc_TunnelInfo: SwiftProtobuf.Message, SwiftProtobuf._Message
+   static let _protobuf_nameMap: SwiftProtobuf._NameMap = [
+     1: .same(proto: "pid"),
+     2: .standard(proto: "process_name"),
++    3: .standard(proto: "signing_identifier"),
++    4: .standard(proto: "pid_version"),
++    5: .standard(proto: "policy_revision"),
++    6: .standard(proto: "granted_identity"),
++    7: .standard(proto: "team_id"),
++    8: .standard(proto: "flow_id"),
+   ]
+ 
+   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+@@ -337,6 +505,12 @@ extension MitmproxyIpc_TunnelInfo: SwiftProtobuf.Message, SwiftProtobuf._Message
+       switch fieldNumber {
+       case 1: try { try decoder.decodeSingularUInt32Field(value: &self._pid) }()
+       case 2: try { try decoder.decodeSingularStringField(value: &self._processName) }()
++      case 3: try { try decoder.decodeSingularStringField(value: &self._signingIdentifier) }()
++      case 4: try { try decoder.decodeSingularUInt32Field(value: &self._pidVersion) }()
++      case 5: try { try decoder.decodeSingularUInt64Field(value: &self._policyRevision) }()
++      case 6: try { try decoder.decodeSingularStringField(value: &self._grantedIdentity) }()
++      case 7: try { try decoder.decodeSingularStringField(value: &self._teamID) }()
++      case 8: try { try decoder.decodeSingularStringField(value: &self._flowID) }()
+       default: break
+       }
+     }
+@@ -353,12 +527,36 @@ extension MitmproxyIpc_TunnelInfo: SwiftProtobuf.Message, SwiftProtobuf._Message
+     try { if let v = self._processName {
+       try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+     } }()
++    try { if let v = self._signingIdentifier {
++      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
++    } }()
++    try { if let v = self._pidVersion {
++      try visitor.visitSingularUInt32Field(value: v, fieldNumber: 4)
++    } }()
++    try { if let v = self._policyRevision {
++      try visitor.visitSingularUInt64Field(value: v, fieldNumber: 5)
++    } }()
++    try { if let v = self._grantedIdentity {
++      try visitor.visitSingularStringField(value: v, fieldNumber: 6)
++    } }()
++    try { if let v = self._teamID {
++      try visitor.visitSingularStringField(value: v, fieldNumber: 7)
++    } }()
++    try { if let v = self._flowID {
++      try visitor.visitSingularStringField(value: v, fieldNumber: 8)
++    } }()
+     try unknownFields.traverse(visitor: &visitor)
+   }
+ 
+   static func ==(lhs: MitmproxyIpc_TunnelInfo, rhs: MitmproxyIpc_TunnelInfo) -> Bool {
+     if lhs._pid != rhs._pid {return false}
+     if lhs._processName != rhs._processName {return false}
++    if lhs._signingIdentifier != rhs._signingIdentifier {return false}
++    if lhs._pidVersion != rhs._pidVersion {return false}
++    if lhs._policyRevision != rhs._policyRevision {return false}
++    if lhs._grantedIdentity != rhs._grantedIdentity {return false}
++    if lhs._teamID != rhs._teamID {return false}
++    if lhs._flowID != rhs._flowID {return false}
+     if lhs.unknownFields != rhs.unknownFields {return false}
+     return true
+   }
+@@ -731,3 +929,113 @@ extension MitmproxyIpc_Address: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
+     return true
+   }
+ }
++
++extension MitmproxyIpc_FlowAccepted: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
++  static let protoMessageName: String = _protobuf_package + ".FlowAccepted"
++  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
++
++  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
++    // Load everything into unknown fields
++    while try decoder.nextFieldNumber() != nil {}
++  }
++
++  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
++    try unknownFields.traverse(visitor: &visitor)
++  }
++
++  static func ==(lhs: MitmproxyIpc_FlowAccepted, rhs: MitmproxyIpc_FlowAccepted) -> Bool {
++    if lhs.unknownFields != rhs.unknownFields {return false}
++    return true
++  }
++}
++
++extension MitmproxyIpc_FlowStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
++  static let protoMessageName: String = _protobuf_package + ".FlowStatus"
++  static let _protobuf_nameMap: SwiftProtobuf._NameMap = [
++    1: .same(proto: "status"),
++    2: .same(proto: "message"),
++  ]
++
++  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
++    while let fieldNumber = try decoder.nextFieldNumber() {
++      // The use of inline closures is to circumvent an issue where the compiler
++      // allocates stack space for every case branch when no optimizations are
++      // enabled. https://github.com/apple/swift-protobuf/issues/1034
++      switch fieldNumber {
++      case 1: try { try decoder.decodeSingularEnumField(value: &self.status) }()
++      case 2: try { try decoder.decodeSingularStringField(value: &self._message) }()
++      default: break
++      }
++    }
++  }
++
++  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
++    // The use of inline closures is to circumvent an issue where the compiler
++    // allocates stack space for every if/case branch local when no optimizations
++    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
++    // https://github.com/apple/swift-protobuf/issues/1182
++    if self.status != .unspecified {
++      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 1)
++    }
++    try { if let v = self._message {
++      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
++    } }()
++    try unknownFields.traverse(visitor: &visitor)
++  }
++
++  static func ==(lhs: MitmproxyIpc_FlowStatus, rhs: MitmproxyIpc_FlowStatus) -> Bool {
++    if lhs.status != rhs.status {return false}
++    if lhs._message != rhs._message {return false}
++    if lhs.unknownFields != rhs.unknownFields {return false}
++    return true
++  }
++}
++
++extension MitmproxyIpc_FlowStatus.Status: SwiftProtobuf._ProtoNameProviding {
++  static let _protobuf_nameMap: SwiftProtobuf._NameMap = [
++    0: .same(proto: "UNSPECIFIED"),
++    1: .same(proto: "REFUSED"),
++    2: .same(proto: "UNREACHABLE"),
++    3: .same(proto: "TIMED_OUT"),
++    4: .same(proto: "ERROR"),
++    5: .same(proto: "CONNECTED"),
++  ]
++}
++
++extension MitmproxyIpc_PolicyInstalled: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
++  static let protoMessageName: String = _protobuf_package + ".PolicyInstalled"
++  static let _protobuf_nameMap: SwiftProtobuf._NameMap = [
++    1: .same(proto: "revision"),
++    2: .same(proto: "quiesced"),
++  ]
++
++  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
++    while let fieldNumber = try decoder.nextFieldNumber() {
++      // The use of inline closures is to circumvent an issue where the compiler
++      // allocates stack space for every case branch when no optimizations are
++      // enabled. https://github.com/apple/swift-protobuf/issues/1034
++      switch fieldNumber {
++      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.revision) }()
++      case 2: try { try decoder.decodeSingularBoolField(value: &self.quiesced) }()
++      default: break
++      }
++    }
++  }
++
++  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
++    if self.revision != 0 {
++      try visitor.visitSingularUInt64Field(value: self.revision, fieldNumber: 1)
++    }
++    if self.quiesced != false {
++      try visitor.visitSingularBoolField(value: self.quiesced, fieldNumber: 2)
++    }
++    try unknownFields.traverse(visitor: &visitor)
++  }
++
++  static func ==(lhs: MitmproxyIpc_PolicyInstalled, rhs: MitmproxyIpc_PolicyInstalled) -> Bool {
++    if lhs.revision != rhs.revision {return false}
++    if lhs.quiesced != rhs.quiesced {return false}
++    if lhs.unknownFields != rhs.unknownFields {return false}
++    return true
++  }
++}
+diff --git a/mitmproxy-macos/redirector/ipc/utils.swift b/mitmproxy-macos/redirector/ipc/utils.swift
+index a24fc5c..4390093 100644
+--- a/mitmproxy-macos/redirector/ipc/utils.swift
++++ b/mitmproxy-macos/redirector/ipc/utils.swift
+@@ -12,6 +12,7 @@ extension UInt32 {
+ 
+ enum IpcError: Error {
+     case incompleteRead
++    case frameTooLarge
+     case connectionCancelled
+ }
+ 
+@@ -42,7 +43,8 @@ extension NWConnection {
+         }
+     }
+     
+-    func send(ipc message: SwiftProtobuf.Message) async throws {
++    func send(ipc message: SwiftProtobuf.Message,
++              begin: (() -> Void) -> Bool = { send in send(); return true }) async throws {
+         let data = try message.serializedData()
+         var to_send = Data(capacity: data.count + 4)
+         to_send.append(UInt32(data.count).bigEndian.data)
+@@ -51,15 +53,32 @@ extension NWConnection {
+ 
+         try await withCheckedThrowingContinuation {
+             (continuation: CheckedContinuation<Void, Error>) -> Void in
+-            self.send(
+-                content: to_send,
+-                completion: .contentProcessed({ error in
+-                    if let err = error {
+-                        continuation.resume(throwing: err)
+-                    } else {
+-                        continuation.resume()
+-                    }
+-                }))
++            let started = begin {
++                self.send(content: to_send, completion: .contentProcessed { error in
++                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
++                })
++            }
++            if !started { continuation.resume(throwing: CancellationError()) }
++        }
++    }
++
++    /// The response relay uses a zero-length frame for a terminal upstream error. EOF at a
++    /// frame boundary is an orderly half-close. Preserve any payload delivered with an error.
++    func receiveRelayChunk(limit: Int, completion: @escaping (Data?, Bool, Error?) -> Void) {
++        receive(minimumIncompleteLength: 4, maximumLength: 4) { header, _, done, error in
++            if let error { return completion(nil, false, error) }
++            guard let header, !header.isEmpty else {
++                return completion(nil, done, done ? nil : IpcError.incompleteRead)
++            }
++            guard header.count == 4 else { return completion(nil, false, IpcError.incompleteRead) }
++            let length = header.reduce(0) { ($0 << 8) + Int($1) }
++            guard (1...limit).contains(length) else {
++                return completion(nil, false, NEAppProxyFlowError(.aborted))
++            }
++            self.receive(minimumIncompleteLength: length, maximumLength: length) { data, _, done, error in
++                let failure = (error as Error?) ?? (data?.count == length ? nil : IpcError.incompleteRead)
++                completion(data, done, failure)
++            }
+         }
+     }
+ 
+@@ -68,7 +87,8 @@ extension NWConnection {
+             (continuation: CheckedContinuation<T?, _>) -> Void in
+             receive(
+                 minimumIncompleteLength: 4, maximumLength: 4,
+-                completion: { len_buf, _, _, _ in
++                completion: { len_buf, _, _, error in
++                    if let error { return continuation.resume(throwing: error) }
+                     guard
+                         let len_buf = len_buf,
+                         len_buf.count == 4
+@@ -81,8 +101,16 @@ extension NWConnection {
+                     }
+                     let len = len_buf[...].reduce(Int(0)) { $0 << 8 + Int($1) }
+ 
++                    guard len <= 8 * 1024 * 1024 else {
++                        return continuation.resume(throwing: IpcError.frameTooLarge)
++                    }
++                    // Admission is an empty protobuf. A zero-byte NWConnection receive can wait forever.
++                    if len == 0 {
++                        return continuation.resume(with: Result { try T(contiguousBytes: Data()) })
++                    }
+                     self.receive(minimumIncompleteLength: len, maximumLength: len) {
+-                        data, _, _, _ in
++                        data, _, _, error in
++                        if let error { return continuation.resume(throwing: error) }
+                         guard
+                             let data = data,
+                             data.count == len
+diff --git a/mitmproxy-rs/src/server/local_redirector.rs b/mitmproxy-rs/src/server/local_redirector.rs
+index 9efa627..9fc367c 100644
+--- a/mitmproxy-rs/src/server/local_redirector.rs
++++ b/mitmproxy-rs/src/server/local_redirector.rs
+@@ -11,6 +11,7 @@ use mitmproxy::packet_sources::windows::WindowsConf;
+ use pyo3::prelude::*;
+ 
+ use crate::server::base::Server;
++use std::sync::Arc;
+ use tokio::sync::mpsc;
+ 
+ #[pyclass(module = "mitmproxy_rs.local")]
+@@ -19,6 +20,8 @@ pub struct LocalRedirector {
+     server: Server,
+     conf_tx: mpsc::UnboundedSender<InterceptConf>,
+     spec: String,
++    /// Mitten: the macOS extension's acknowledgements of routing updates.
++    installed_rx: Option<Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<mitmproxy::ipc::PolicyInstalled>>>>,
+ }
+ 
+ impl LocalRedirector {
+@@ -27,8 +30,18 @@ impl LocalRedirector {
+             server,
+             conf_tx,
+             spec: "inactive".to_string(),
++            installed_rx: None,
+         }
+     }
++
++    #[allow(dead_code)]
++    pub fn with_installed(
++        mut self,
++        installed_rx: mpsc::UnboundedReceiver<mitmproxy::ipc::PolicyInstalled>,
++    ) -> Self {
++        self.installed_rx = Some(Arc::new(tokio::sync::Mutex::new(installed_rx)));
++        self
++    }
+ }
+ 
+ #[pymethods]
+@@ -52,6 +65,20 @@ impl LocalRedirector {
+         Ok(())
+     }
+ 
++    /// Mitten: wait for the macOS extension's next acknowledgement of a routing update. Resolves
++    /// to `(revision, quiesced)`, or `None` once the extension's control channel has closed or on
++    /// a platform without acknowledgements.
++    pub fn provider_message<'p>(&self, py: Python<'p>) -> PyResult<Bound<'p, PyAny>> {
++        let receiver = self.installed_rx.clone();
++        pyo3_async_runtimes::tokio::future_into_py(py, async move {
++            let Some(receiver) = receiver else {
++                return Ok(None);
++            };
++            let message = receiver.lock().await.recv().await;
++            Ok(message.map(|m| (m.revision, m.quiesced)))
++        })
++    }
++
+     /// Close the OS proxy server.
+     pub fn close(&mut self) {
+         self.server.close()
+@@ -139,9 +166,9 @@ pub fn start_local_redirector(
+     {
+         let conf = MacosConf;
+         pyo3_async_runtimes::tokio::future_into_py(py, async move {
+-            let (server, conf_tx) =
++            let (server, (conf_tx, installed_rx)) =
+                 Server::init(conf, handle_tcp_stream, handle_udp_stream).await?;
+-            Ok(LocalRedirector::new(server, conf_tx))
++            Ok(LocalRedirector::new(server, conf_tx).with_installed(installed_rx))
+         })
+     }
+     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+diff --git a/mitmproxy-rs/src/stream.rs b/mitmproxy-rs/src/stream.rs
+index cfe32ef..dc0a366 100644
+--- a/mitmproxy-rs/src/stream.rs
++++ b/mitmproxy-rs/src/stream.rs
+@@ -1,6 +1,6 @@
+ use std::net::SocketAddr;
+ 
+-use pyo3::exceptions::PyKeyError;
++use pyo3::exceptions::{PyKeyError, PyValueError};
+ use pyo3::{IntoPyObjectExt, exceptions::PyOSError, intern, prelude::*};
+ 
+ use tokio::sync::{
+@@ -8,7 +8,8 @@ use tokio::sync::{
+     oneshot::{self},
+ };
+ 
+-use mitmproxy::messages::{ConnectionId, TransportCommand, TunnelInfo};
++use mitmproxy::ipc::flow_status::Status as FlowStatus;
++use mitmproxy::messages::{ConnectionId, FlowReport, TransportCommand, TunnelInfo};
+ 
+ use crate::util::{event_queue_unavailable, socketaddr_to_py};
+ 
+@@ -127,6 +128,46 @@ impl Stream {
+         }
+     }
+ 
++    /// Mitten: tell the macOS extension that the engine's event loop has admitted this connection.
++    /// The extension waits for this before it waits for the upstream status. A no-op for every
++    /// other kind of stream and after the stream has closed.
++    fn report_admitted(&self) -> PyResult<()> {
++        self.command_tx
++            .send(TransportCommand::Report(self.connection_id, FlowReport::Admitted))
++            .map_err(event_queue_unavailable)
++    }
++
++    /// Mitten: report the upstream outcome to the macOS extension, which opens the app's flow
++    /// only for `connected` and otherwise fails the app's connect with the matching error.
++    /// Only the first report counts. Nothing is relayed before it. `status` is one of
++    /// `connected`, `refused`, `unreachable`, `timedOut` and `error`.
++    #[pyo3(signature = (status, message=None))]
++    fn report_connected(&self, status: &str, message: Option<String>) -> PyResult<()> {
++        let status = match status {
++            "connected" => FlowStatus::Connected,
++            "refused" => FlowStatus::Refused,
++            "unreachable" => FlowStatus::Unreachable,
++            "timedOut" => FlowStatus::TimedOut,
++            "error" => FlowStatus::Error,
++            _ => return Err(PyValueError::new_err(format!("unknown flow status: {status}"))),
++        };
++        let message = message.map(|m| m.chars().take(512).collect());
++        self.command_tx
++            .send(TransportCommand::Report(
++                self.connection_id,
++                FlowReport::Status(status, message),
++            ))
++            .ok();
++        Ok(())
++    }
++
++    /// Mitten: drain queued response data, then close the app's side with a transport error.
++    fn report_stream_error(&self) -> PyResult<()> {
++        self.command_tx
++            .send(TransportCommand::Report(self.connection_id, FlowReport::StreamError))
++            .map_err(event_queue_unavailable)
++    }
++
+     /// Check whether this stream is being closed or the server has been shut down.
+     fn is_closing(&self) -> bool {
+         match self.state {
+@@ -145,7 +186,9 @@ impl Stream {
+     /// Supported values:
+     ///   - Always available: `transport_protocol`, `peername`, `sockname`
+     ///   - WireGuard mode: `original_dst`, `original_src`
+-    ///   - Local redirector mode: `pid`, `process_name`, `remote_endpoint`
++    ///   - Local redirector mode: `pid`, `process_name`, `remote_endpoint`, and Mitten's
++    ///     `signing_identifier`, `pid_version`, `policy_revision`, `granted_identity`,
++    ///     `team_id` and `flow_id`
+     #[pyo3(signature = (name, default=None))]
+     fn get_extra_info(
+         &self,
+@@ -176,9 +219,16 @@ impl Stream {
+                 pid,
+                 process_name,
+                 remote_endpoint,
++                identity,
+             } => match name.as_str() {
+                 "pid" => return pid.into_py_any(py),
+                 "process_name" => return process_name.clone().into_py_any(py),
++                "signing_identifier" => return identity.signing_identifier.clone().into_py_any(py),
++                "pid_version" => return identity.pid_version.into_py_any(py),
++                "policy_revision" => return identity.policy_revision.into_py_any(py),
++                "granted_identity" => return identity.granted_identity.clone().into_py_any(py),
++                "team_id" => return identity.team_id.clone().into_py_any(py),
++                "flow_id" => return identity.flow_id.clone().into_py_any(py),
+                 "remote_endpoint" => {
+                     if let Some(endpoint) = remote_endpoint {
+                         return endpoint.into_py_any(py);
+diff --git a/mitmproxy-rs/src/udp_client.rs b/mitmproxy-rs/src/udp_client.rs
+index 4c791ea..b39ba49 100644
+--- a/mitmproxy-rs/src/udp_client.rs
++++ b/mitmproxy-rs/src/udp_client.rs
+@@ -150,6 +150,7 @@ impl UdpClientTask {
+                                 break;
+                             }
+                         },
++                        TransportCommand::Report(_, _) => (),
+                     }
+                 }
+             }
+diff --git a/src/ipc/mitmproxy_ipc.proto b/src/ipc/mitmproxy_ipc.proto
+index 03ce2ef..39d9cd9 100644
+--- a/src/ipc/mitmproxy_ipc.proto
++++ b/src/ipc/mitmproxy_ipc.proto
+@@ -15,6 +15,13 @@ message PacketWithMeta {
+ message TunnelInfo {
+   optional uint32 pid = 1;
+   optional string process_name = 2;
++  // Mitten: the provider's verified identity of the flow's process and the policy it routed under.
++  optional string signing_identifier = 3;
++  optional uint32 pid_version = 4;
++  optional uint64 policy_revision = 5;
++  optional string granted_identity = 6;
++  optional string team_id = 7;
++  optional string flow_id = 8;
+ }
+ 
+ // Packet or intercept spec (Windows pipe to redirector)
+@@ -59,4 +66,26 @@ message UdpPacket {
+ message Address {
+   string host = 1;
+   uint32 port = 2;
+-}
+\ No newline at end of file
++}// Mitten: engine to extension on a TCP flow socket, after NewFlow and before any relayed byte.
++// The engine's event loop has admitted the connection.
++message FlowAccepted {
++}
++// Mitten: engine to extension on a TCP flow socket, written once after FlowAccepted.
++// The extension opens the app's flow only for CONNECTED; relayed bytes follow it.
++message FlowStatus {
++  enum Status {
++    UNSPECIFIED = 0;
++    REFUSED = 1;
++    UNREACHABLE = 2;
++    TIMED_OUT = 3;
++    ERROR = 4;
++    CONNECTED = 5;
++  }
++  Status status = 1;
++  optional string message = 2;
++}
++// Mitten: extension to engine on the control channel, after a routing update has been installed.
++message PolicyInstalled {
++  uint64 revision = 1;
++  bool quiesced = 2;
++}
+diff --git a/src/ipc/mitmproxy_ipc.rs b/src/ipc/mitmproxy_ipc.rs
+index 3f3ab86..f5ee43c 100644
+--- a/src/ipc/mitmproxy_ipc.rs
++++ b/src/ipc/mitmproxy_ipc.rs
+@@ -19,6 +19,19 @@ pub struct TunnelInfo {
+     pub pid: ::core::option::Option<u32>,
+     #[prost(string, optional, tag = "2")]
+     pub process_name: ::core::option::Option<::prost::alloc::string::String>,
++    /// Mitten: the provider's verified identity of the flow's process and the policy it routed under.
++    #[prost(string, optional, tag = "3")]
++    pub signing_identifier: ::core::option::Option<::prost::alloc::string::String>,
++    #[prost(uint32, optional, tag = "4")]
++    pub pid_version: ::core::option::Option<u32>,
++    #[prost(uint64, optional, tag = "5")]
++    pub policy_revision: ::core::option::Option<u64>,
++    #[prost(string, optional, tag = "6")]
++    pub granted_identity: ::core::option::Option<::prost::alloc::string::String>,
++    #[prost(string, optional, tag = "7")]
++    pub team_id: ::core::option::Option<::prost::alloc::string::String>,
++    #[prost(string, optional, tag = "8")]
++    pub flow_id: ::core::option::Option<::prost::alloc::string::String>,
+ }
+ /// Packet or intercept spec (Windows pipe to redirector)
+ #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+@@ -97,4 +110,65 @@ pub struct Address {
+     #[prost(uint32, tag = "2")]
+     pub port: u32,
+ }
++/// The engine's event loop has admitted the connection.
++#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
++pub struct FlowAccepted {}
++/// Mitten: engine to extension on a TCP flow socket, written once after FlowAccepted.
++/// The extension opens the app's flow only for CONNECTED; relayed bytes follow it.
++#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
++pub struct FlowStatus {
++    #[prost(enumeration = "flow_status::Status", tag = "1")]
++    pub status: i32,
++    #[prost(string, optional, tag = "2")]
++    pub message: ::core::option::Option<::prost::alloc::string::String>,
++}
++/// Nested message and enum types in `FlowStatus`.
++pub mod flow_status {
++    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
++    #[repr(i32)]
++    pub enum Status {
++        Unspecified = 0,
++        Refused = 1,
++        Unreachable = 2,
++        TimedOut = 3,
++        Error = 4,
++        Connected = 5,
++    }
++    impl Status {
++        /// String value of the enum field names used in the ProtoBuf definition.
++        ///
++        /// The values are not transformed in any way and thus are considered stable
++        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
++        pub fn as_str_name(&self) -> &'static str {
++            match self {
++                Self::Unspecified => "UNSPECIFIED",
++                Self::Refused => "REFUSED",
++                Self::Unreachable => "UNREACHABLE",
++                Self::TimedOut => "TIMED_OUT",
++                Self::Error => "ERROR",
++                Self::Connected => "CONNECTED",
++            }
++        }
++        /// Creates an enum from field names used in the ProtoBuf definition.
++        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
++            match value {
++                "UNSPECIFIED" => Some(Self::Unspecified),
++                "REFUSED" => Some(Self::Refused),
++                "UNREACHABLE" => Some(Self::Unreachable),
++                "TIMED_OUT" => Some(Self::TimedOut),
++                "ERROR" => Some(Self::Error),
++                "CONNECTED" => Some(Self::Connected),
++                _ => None,
++            }
++        }
++    }
++}
++/// Mitten: extension to engine on the control channel, after a routing update has been installed.
++#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
++pub struct PolicyInstalled {
++    #[prost(uint64, tag = "1")]
++    pub revision: u64,
++    #[prost(bool, tag = "2")]
++    pub quiesced: bool,
++}
+ // @@protoc_insertion_point(module)
+diff --git a/src/messages.rs b/src/messages.rs
+index 09102e4..8e5aa22 100755
+--- a/src/messages.rs
++++ b/src/messages.rs
+@@ -19,10 +19,34 @@ pub enum TunnelInfo {
+         /// macOS TCP connections may not have a valid sockname, but
+         /// an unresolved remote_endpoint instead.
+         remote_endpoint: Option<(String, u16)>,
++        /// Mitten: what the macOS extension verified about the flow's process.
++        identity: FlowIdentity,
+     },
+     None,
+ }
+ 
++/// Mitten: the macOS extension's verified identity of a local flow's process, and the policy
++/// revision and grant it routed the flow under. Every field is optional.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct FlowIdentity {
++    pub signing_identifier: Option<String>,
++    pub pid_version: Option<u32>,
++    pub policy_revision: Option<u64>,
++    pub granted_identity: Option<String>,
++    pub team_id: Option<String>,
++    pub flow_id: Option<String>,
++}
++
++/// Mitten: what the engine reports about a local TCP flow before it relays any byte.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum FlowReport {
++    /// The engine's event loop has admitted the connection.
++    Admitted,
++    /// The outcome of the upstream connection, written once.
++    Status(crate::ipc::flow_status::Status, Option<String>),
++    StreamError,
++}
++
+ /// Events that are sent by WireGuard to the TCP stack.
+ #[derive(Debug)]
+ pub enum NetworkEvent {
+@@ -99,6 +123,9 @@ pub enum TransportCommand {
+     WriteData(ConnectionId, Vec<u8>),
+     DrainWriter(ConnectionId, oneshot::Sender<()>),
+     CloseConnection(ConnectionId, bool),
++    /// Mitten: report a local TCP flow's admission or upstream status to the macOS extension.
++    /// Every other transport ignores it.
++    Report(ConnectionId, FlowReport),
+ }
+ 
+ impl TransportCommand {
+@@ -108,6 +135,7 @@ impl TransportCommand {
+             TransportCommand::WriteData(id, _) => id,
+             TransportCommand::DrainWriter(id, _) => id,
+             TransportCommand::CloseConnection(id, _) => id,
++            TransportCommand::Report(id, _) => id,
+         }
+     }
+ }
+diff --git a/src/network/tcp.rs b/src/network/tcp.rs
+index 1a5d5f2..198e1db 100644
+--- a/src/network/tcp.rs
++++ b/src/network/tcp.rs
+@@ -176,6 +176,7 @@ impl TcpHandler<'_> {
+             TransportCommand::CloseConnection(id, half_close) => {
+                 self.close_connection(id, half_close)
+             }
++            TransportCommand::Report(_, _) => (),
+         };
+     }
+ 
+diff --git a/src/network/udp.rs b/src/network/udp.rs
+index 3527757..5559e19 100644
+--- a/src/network/udp.rs
++++ b/src/network/udp.rs
+@@ -96,6 +96,7 @@ impl UdpHandler {
+                 self.close_connection(id);
+                 None
+             }
++            TransportCommand::Report(_, _) => None,
+         }
+     }
+ 
+diff --git a/src/packet_sources/macos.rs b/src/packet_sources/macos.rs
+index 2c9a919..ed18107 100644
+--- a/src/packet_sources/macos.rs
++++ b/src/packet_sources/macos.rs
+@@ -1,10 +1,16 @@
+ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
++use std::os::fd::AsRawFd;
+ 
+-use crate::messages::{ConnectionIdGenerator, TransportCommand, TransportEvent, TunnelInfo};
++mod provider_peer;
++use provider_peer::{PeerRejection, PeerToken};
++
++use crate::messages::{
++    ConnectionIdGenerator, FlowIdentity, FlowReport, TransportCommand, TransportEvent, TunnelInfo,
++};
+ 
+ use crate::intercept_conf::InterceptConf;
+ use crate::ipc;
+-use crate::ipc::{NewFlow, TcpFlow, UdpFlow};
++use crate::ipc::{NewFlow, PolicyInstalled, TcpFlow, UdpFlow};
+ use crate::packet_sources::{PacketSourceConf, PacketSourceTask};
+ use crate::shutdown;
+ use anyhow::{Context, Result, bail};
+@@ -20,7 +26,7 @@ use std::process::Stdio;
+ 
+ use std::time::Duration;
+ 
+-use tokio::io::{AsyncReadExt, AsyncWriteExt};
++use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
+ use tokio::net::{UnixListener, UnixStream};
+ 
+ use crate::network::udp::ConnectionState;
+@@ -76,7 +82,11 @@ async fn start_redirector(listener_addr: String) -> Result<()> {
+ 
+ impl PacketSourceConf for MacosConf {
+     type Task = MacOsTask;
+-    type Data = UnboundedSender<InterceptConf>;
++    /// Routing updates for the extension, and the extension's acknowledgements of them (Mitten).
++    type Data = (
++        UnboundedSender<InterceptConf>,
++        UnboundedReceiver<PolicyInstalled>,
++    );
+ 
+     fn name(&self) -> &'static str {
+         "macOS proxy"
+@@ -94,34 +104,51 @@ impl PacketSourceConf for MacosConf {
+         start_redirector(listener_addr).await?;
+ 
+         log::debug!("Waiting for control channel...");
+-        // XXX: Saw some hangs here during development, not sure why.
+-        let control_channel = timeout(Duration::new(5, 0), listener.accept())
+-            .await
+-            .context("failed to establish connection to macOS system extension")??
+-            .0;
++        let (control_channel, provider) = timeout(Duration::from_secs(5), async {
++            loop {
++                let (stream, _) = listener.accept().await?;
++                match PeerToken::read(&stream)
++                    .map_err(|_| PeerRejection::TokenUnavailable)
++                    .and_then(|token| {
++                        token.validate_provider()?;
++                        Ok(token)
++                    })
++                {
++                    Ok(token) => return Ok::<_, anyhow::Error>((stream, token)),
++                    Err(reason) => log::warn!("{}", reason.warning()),
++                }
++            }
++        })
++        .await
++        .context("failed to establish connection to macOS system extension")??;
+         log::debug!("Control channel connected.");
+ 
+         let (conf_tx, conf_rx) = unbounded_channel();
++        let (installed_tx, installed_rx) = unbounded_channel();
+         Ok((
+             MacOsTask {
+                 control_channel,
++                provider,
+                 listener,
+                 connections: JoinSet::new(),
+                 transport_events_tx,
+                 conf_rx,
++                installed_tx,
+                 shutdown,
+             },
+-            conf_tx,
++            (conf_tx, installed_rx),
+         ))
+     }
+ }
+ 
+ pub struct MacOsTask {
+     control_channel: UnixStream,
++    provider: PeerToken,
+     listener: UnixListener,
+     connections: JoinSet<Result<()>>,
+     transport_events_tx: Sender<TransportEvent>,
+     conf_rx: UnboundedReceiver<InterceptConf>,
++    installed_tx: UnboundedSender<PolicyInstalled>,
+     shutdown: shutdown::Receiver,
+ }
+ 
+@@ -133,9 +160,15 @@ impl PacketSourceTask for MacOsTask {
+             tokio::select! {
+                 // wait for graceful shutdown
+                 _ = self.shutdown.recv() => break,
+-                _ = control_channel.next() => {
+-                    // No messages expected here at the moment.
+-                    bail!("macOS System Extension shut down.")
++                message = control_channel.next() => {
++                    // Mitten: the extension acknowledges each installed routing update. Anything
++                    // else, EOF or an error ends the capture, as before.
++                    let Some(Ok(frame)) = message else {
++                        bail!("macOS System Extension shut down.")
++                    };
++                    let installed = PolicyInstalled::decode(frame)
++                        .context("Invalid message from the macOS System Extension.")?;
++                    self.installed_tx.send(installed).ok();
+                 },
+                 Some(task) = self.connections.join_next() => {
+                     match task {
+@@ -147,6 +180,10 @@ impl PacketSourceTask for MacOsTask {
+                 l = self.listener.accept() => {
+                     match l {
+                         Ok((stream, _)) => {
++                            if !PeerToken::read(&stream).is_ok_and(|peer| peer == self.provider) {
++                                log::warn!("Rejected local flow peer outside the provider lease");
++                                continue;
++                            }
+                             let task = ConnectionTask::new(
+                                 stream,
+                                 self.transport_events_tx.clone(),
+@@ -189,19 +226,15 @@ impl ConnectionTask {
+         }
+     }
+     async fn run(mut self) -> Result<()> {
+-        let new_flow = {
+-            let len = self
+-                .stream
+-                .read_u32()
+-                .await
+-                .context("Failed to read handshake.")? as usize;
++        let new_flow = timeout(Duration::from_secs(2), async {
++            let len = self.stream.read_u32().await.context("Failed to read handshake.")? as usize;
++            anyhow::ensure!((1..=64 * 1024).contains(&len), "Invalid flow handshake length: {len}");
+             let mut buf = vec![0; len];
+-            self.stream
+-                .read_exact(&mut buf)
+-                .await
+-                .context("Failed to read handshake contents.")?;
+-            NewFlow::decode(buf.as_slice()).context("Invalid handshake IPC")?
+-        };
++            self.stream.read_exact(&mut buf).await.context("Failed to read handshake contents.")?;
++            NewFlow::decode(buf.as_slice()).context("Invalid handshake IPC")
++        })
++        .await
++        .context("Flow handshake did not arrive within two seconds")??;
+ 
+         match new_flow {
+             NewFlow {
+@@ -230,10 +263,12 @@ impl ConnectionTask {
+             let Some(tun) = flow.tunnel_info else {
+                 bail!("no tunnel info")
+             };
++            let identity = flow_identity(&tun);
+             TunnelInfo::LocalRedirector {
+                 pid: tun.pid,
+                 process_name: tun.process_name,
+                 remote_endpoint: None,
++                identity,
+             }
+         };
+         let local_address = {
+@@ -308,6 +343,8 @@ impl ConnectionTask {
+                                 break;
+                             }
+                         }
++                        // UDP flows keep today's order: the extension opens them first.
++                        TransportCommand::Report(_, _) => (),
+                     }
+                 }
+             }
+@@ -317,96 +354,553 @@ impl ConnectionTask {
+     }
+ 
+     async fn handle_tcp(mut self, flow: TcpFlow) -> Result<()> {
++        // Bytes for the extension, in order: Mitten's handshake frames, then relayed data.
+         let mut write_buf = BytesMut::new();
++        // Data Python wrote before it reported the upstream status. Nothing is relayed until then.
++        let mut held = BytesMut::new();
+         let mut drain_tx: Option<oneshot::Sender<()>> = None;
+         let mut read_tx: Option<(usize, oneshot::Sender<Vec<u8>>)> = None;
++        let mut admitted = false;
++        let mut reported = false;
++        let mut connected = false;
++        let mut early_payload = false;
++        let deadline = tokio::time::sleep(Duration::from_secs(17));
++        tokio::pin!(deadline);
++        // Set once Python closes: Some(true) for a half close. The write buffer drains first.
++        let mut closing: Option<bool> = None;
++        let mut write_shut = false;
++        let mut command_stream_open = true;
+ 
+         let (command_tx, mut command_rx) = unbounded_channel();
+ 
+-        let remote = flow.remote_address.expect("no remote address");
++        let remote = flow.remote_address.context("no remote address")?;
+         let src_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+         let dst_addr = SocketAddr::try_from(&remote)
+             .unwrap_or_else(|_| SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)));
++        let identity = flow
++            .tunnel_info
++            .as_ref()
++            .map(flow_identity)
++            .unwrap_or_default();
+         let tunnel_info = TunnelInfo::LocalRedirector {
+             pid: flow.tunnel_info.as_ref().and_then(|t| t.pid),
+             process_name: flow.tunnel_info.and_then(|t| t.process_name),
+             remote_endpoint: Some((remote.host, remote.port as u16)),
++            identity,
+         };
+ 
+-        self.events
+-            .send(TransportEvent::ConnectionEstablished {
+-                connection_id: ConnectionIdGenerator::tcp().next_id(),
+-                src_addr,
+-                dst_addr,
+-                tunnel_info,
+-                command_tx: Some(command_tx),
+-            })
+-            .await?;
++        let event = TransportEvent::ConnectionEstablished {
++            connection_id: ConnectionIdGenerator::tcp().next_id(),
++            src_addr,
++            dst_addr,
++            tunnel_info,
++            command_tx: Some(command_tx),
++        };
++        tokio::select! {
++            _ = &mut deadline => return Ok(()),
++            _ = self.shutdown.recv() => return Ok(()),
++            sent = self.events.send(event) => sent?,
++        }
+ 
+         loop {
++            if write_buf.is_empty() {
++                match closing {
++                    Some(false) => {
++                        self.stream.shutdown().await.ok();
++                        break;
++                    }
++                    Some(true) if !write_shut => {
++                        self.stream.shutdown().await.ok();
++                        write_shut = true;
++                    }
++                    _ => (),
++                }
++            }
++            // No arm awaits beyond its readiness, so a write never waits behind a read and a
++            // close never overtakes data that Python has already written.
+             tokio::select! {
+                 _ = self.shutdown.recv() => break,
++                _ = &mut deadline, if !reported => break,
++                Ok(()) = self.stream.readable(), if !reported && !early_payload => {
++                    match self.stream.try_io(Interest::READABLE, || peek(&self.stream)) {
++                        Ok(0) => break, // The provider closed before Python reported a status.
++                        Ok(_) => early_payload = true, // Leave payload queued until reported.
++                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => (),
++                        Err(e) => return Err(e).context("failed to check pending flow peer"),
++                    }
++                },
+                 Ok(()) = self.stream.writable(), if !write_buf.is_empty() => {
+-                    // Readiness may be stale, so we must not await here or we would block reads and shutdown.
+                     match self.stream.try_write(&write_buf) {
+                         Ok(n) => write_buf.advance(n),
+                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                         Err(_) => break,  // Client has disconnected.
+                     }
+                     if write_buf.is_empty()
++                        && held.is_empty()
+                         && let Some(tx) = drain_tx.take() {
+                             tx.send(()).ok();
+                         }
+                 },
+-                Ok(()) = self.stream.readable(), if read_tx.is_some() => {
+-                    let mut data = Vec::with_capacity(read_tx.as_ref().unwrap().0);
+-                    // Readiness may be stale, so we must not await here or we would block writes and shutdown.
++                Ok(()) = self.stream.readable(), if read_tx.is_some() && reported && closing != Some(false) => {
++                    let (n, tx) = read_tx.take().unwrap();
++                    let mut data = Vec::with_capacity(n);
+                     match self.stream.try_read_buf(&mut data) {
+-                        Ok(_) => {},
+-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
++                        Ok(_) => { tx.send(data).ok(); },
++                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => read_tx = Some((n, tx)),
+                         Err(e) => return Err(e).context("failed to read from socket"),
+                     }
+-                    let (_, tx) = read_tx.take().unwrap();
+-                    tx.send(data).ok();
+                 },
+-                Some(command) = command_rx.recv() => {
++                command = command_rx.recv(), if command_stream_open => {
++                    let Some(command) = command else {
++                        command_stream_open = false;
++                        closing = Some(false);
++                        continue;
++                    };
+                     match command {
+                         TransportCommand::ReadData(_, n, tx) => {
+                             assert!(read_tx.is_none());
+                             read_tx = Some((n as usize, tx));
+                         },
+                         TransportCommand::WriteData(_, data) => {
+-                            write_buf.extend_from_slice(data.as_slice());
++                            if closing.is_none() && (!reported || connected) {
++                                let buffer = if reported { &mut write_buf } else { &mut held };
++                                for chunk in data.chunks(256 * 1024) {
++                                    buffer.extend_from_slice(&(chunk.len() as u32).to_be_bytes());
++                                    buffer.extend_from_slice(chunk);
++                                }
++                            }
+                         },
+                         TransportCommand::DrainWriter(_, tx) => {
+                             assert!(drain_tx.is_none());
+-                            if write_buf.is_empty() {
++                            if write_buf.is_empty() && held.is_empty() {
+                                 tx.send(()).ok();
+                             } else {
+                                 drain_tx = Some(tx);
+                             }
+                         },
++                        TransportCommand::Report(_, report) => {
++                            if matches!(report, FlowReport::StreamError) {
++                                if connected && !write_shut && closing != Some(false) {
++                                    // A zero-length relay frame ends the flow with an error.
++                                    write_buf.extend_from_slice(&0u32.to_be_bytes());
++                                    closing = Some(false);
++                                    read_tx = None;
++                                }
++                                continue;
++                            }
++                            if reported || closing.is_some() {
++                                continue;
++                            }
++                            if !admitted {
++                                push_frame(&mut write_buf, &ipc::FlowAccepted {})?;
++                                admitted = true;
++                            }
++                            if let FlowReport::Status(status, message) = report {
++                                push_frame(&mut write_buf, &ipc::FlowStatus {
++                                    status: status as i32,
++                                    message,
++                                })?;
++                                reported = true;
++                                connected = status == ipc::flow_status::Status::Connected;
++                                if connected {
++                                    write_buf.extend_from_slice(&held.split());
++                                } else {
++                                    held.clear();
++                                    drain_tx = None;
++                                }
++                            }
++                        },
+                         TransportCommand::CloseConnection(_, half_close) => {
+-                            self.stream.flush().await.ok(); // supposedly this is a no-op on unix sockets.
+-                            self.stream.shutdown().await.ok();
++                            if !reported {
++                                // Never relay without a status: the extension closes the unopened flow.
++                                held.clear();
++                                // Nothing held can ever reach the peer. An outstanding drain fails.
++                                drain_tx = None;
++                            }
++                            if closing != Some(false) {
++                                closing = Some(half_close);
++                            }
+                             if !half_close {
+-                                break;
++                                read_tx = None;
+                             }
+                         }
+                     }
+                 },
+             }
+         }
++        // Dropping a pending drain reports connection closed to Python.
+         Ok(())
+     }
+ }
+
++/// Check for a read EOF without consuming any bytes before the status frame.
++fn peek(stream: &UnixStream) -> std::io::Result<usize> {
++    let mut byte = 0u8;
++    // SAFETY: the stream owns the descriptor and byte is one writable byte.
++    let count = unsafe {
++        nix::libc::recv(
++            stream.as_raw_fd(),
++            (&mut byte as *mut u8).cast(),
++            1,
++            nix::libc::MSG_PEEK,
++        )
++    };
++    if count < 0 {
++        Err(std::io::Error::last_os_error())
++    } else {
++        Ok(count as usize)
++    }
++}
++
++/// Mitten: the identity fields the extension sent with a flow.
++fn flow_identity(info: &ipc::TunnelInfo) -> FlowIdentity {
++    FlowIdentity {
++        signing_identifier: info.signing_identifier.clone(),
++        pid_version: info.pid_version,
++        policy_revision: info.policy_revision,
++        granted_identity: info.granted_identity.clone(),
++        team_id: info.team_id.clone(),
++        flow_id: info.flow_id.clone(),
++    }
++}
++
++/// Mitten: append one length-delimited frame, as the extension reads them.
++fn push_frame<M: Message>(buf: &mut BytesMut, message: &M) -> Result<()> {
++    let len = u32::try_from(message.encoded_len()).context("frame too large")?;
++    buf.extend_from_slice(&len.to_be_bytes());
++    message.encode(buf)?;
++    Ok(())
++}
++
+ #[cfg(test)]
+ mod tests {
++    //! Mitten: the flow handshake and relay of ConnectionTask over a real Unix socket pair.
+     use super::*;
++    use crate::ipc::flow_status::Status;
+     use tokio::sync::mpsc;
+     use tokio::sync::watch;
+
++    struct Harness {
++        provider: UnixStream,
++        commands: UnboundedSender<TransportCommand>,
++        identity: FlowIdentity,
++        process_name: Option<String>,
++        _shutdown: tokio::sync::watch::Sender<()>,
++        task: tokio::task::JoinHandle<Result<()>>,
++    }
++
++    async fn start() -> Harness {
++        let (mut provider, engine) = UnixStream::pair().unwrap();
++        let (events_tx, mut events_rx) = mpsc::channel(4);
++        let (shutdown_tx, shutdown_rx) = shutdown::channel();
++        let task = tokio::spawn(ConnectionTask::new(engine, events_tx, shutdown_rx).run());
++        let new_flow = NewFlow {
++            message: Some(ipc::new_flow::Message::Tcp(TcpFlow {
++                remote_address: Some(ipc::Address {
++                    host: "192.0.2.1".into(),
++                    port: 8443,
++                }),
++                tunnel_info: Some(ipc::TunnelInfo {
++                    pid: Some(42),
++                    process_name: Some("/usr/bin/curl".into()),
++                    signing_identifier: Some("com.apple.curl".into()),
++                    pid_version: Some(7),
++                    policy_revision: Some(3),
++                    granted_identity: Some("path:/usr/bin/curl".into()),
++                    team_id: Some("unsigned".into()),
++                    flow_id: Some("0d9a4a8e-5a2b-4c39-9f3e-5b8d3b1c2a10".into()),
++                }),
++            })),
++        }
++        .encode_to_vec();
++        provider.write_u32(new_flow.len() as u32).await.unwrap();
++        provider.write_all(&new_flow).await.unwrap();
++        let Some(TransportEvent::ConnectionEstablished {
++            tunnel_info:
++                TunnelInfo::LocalRedirector {
++                    identity,
++                    process_name,
++                    ..
++                },
++            command_tx: Some(commands),
++            ..
++        }) = events_rx.recv().await
++        else {
++            panic!("no connection")
++        };
++        Harness {
++            provider,
++            commands,
++            identity,
++            process_name,
++            _shutdown: shutdown_tx,
++            task,
++        }
++    }
++
++    async fn read_frame(provider: &mut UnixStream) -> Vec<u8> {
++        let len = provider.read_u32().await.unwrap() as usize;
++        let mut buf = vec![0; len];
++        provider.read_exact(&mut buf).await.unwrap();
++        buf
++    }
++
++    async fn relay_to_end(provider: &mut UnixStream) -> Vec<u8> {
++        let mut received = Vec::new();
++        let mut header = [0u8; 4];
++        while provider.read(&mut header[..1]).await.unwrap() != 0 {
++            provider.read_exact(&mut header[1..]).await.unwrap();
++            let len = u32::from_be_bytes(header) as usize;
++            assert!((1..=256 * 1024).contains(&len));
++            let start = received.len();
++            received.resize(start + len, 0);
++            provider.read_exact(&mut received[start..]).await.unwrap();
++        }
++        received
++    }
++
++    async fn nothing_readable(provider: &mut UnixStream) -> bool {
++        let mut byte = [0u8; 1];
++        timeout(Duration::from_millis(200), provider.read(&mut byte))
++            .await
++            .is_err()
++    }
++
++    fn report(h: &Harness, report: FlowReport) {
++        h.commands
++            .send(TransportCommand::Report(ConnectionIdGenerator::tcp().next_id(), report))
++            .unwrap();
++    }
++
++    fn write(h: &Harness, data: &[u8]) {
++        h.commands
++            .send(TransportCommand::WriteData(ConnectionIdGenerator::tcp().next_id(), data.to_vec()))
++            .unwrap();
++    }
++
++    fn close(h: &Harness, half: bool) {
++        h.commands
++            .send(TransportCommand::CloseConnection(ConnectionIdGenerator::tcp().next_id(), half))
++            .unwrap();
++    }
++
++    fn read(h: &Harness) -> oneshot::Receiver<Vec<u8>> {
++        let (tx, rx) = oneshot::channel();
++        h.commands
++            .send(TransportCommand::ReadData(ConnectionIdGenerator::tcp().next_id(), 65536, tx))
++            .unwrap();
++        rx
++    }
++
++    #[tokio::test]
++    async fn swift_receives_empty_admission_status_and_relay_bytes() {
++        // The single-app builder supplies the helper using the production Network.framework reader.
++        let Some(helper) = std::env::var_os("MITTEN_IPC_RECEIVE_TESTS") else {
++            return;
++        };
++        let dir = std::env::temp_dir().join(format!("mitten-wire-{}", std::process::id()));
++        std::fs::create_dir(&dir).unwrap();
++        let path = dir.join("ipc");
++        let listener = UnixListener::bind(&path).unwrap();
++        for status in [Status::Connected, Status::Refused, Status::Unspecified] {
++            let mut reader = Command::new(&helper)
++                .arg(&path)
++                .arg((status as i32).to_string())
++                .kill_on_drop(true)
++                .spawn()
++                .unwrap();
++            let (mut sender, _) = timeout(Duration::from_secs(3), listener.accept()).await.unwrap().unwrap();
++            let mut wire = BytesMut::new();
++            push_frame(&mut wire, &ipc::FlowAccepted {}).unwrap();
++            push_frame(&mut wire, &ipc::FlowStatus { status: status as i32, message: None }).unwrap();
++            wire.extend_from_slice(&5u32.to_be_bytes());
++            wire.extend_from_slice(b"relay");
++            wire.extend_from_slice(&0u32.to_be_bytes());
++            sender.write_all(&wire).await.unwrap();
++            assert!(timeout(Duration::from_secs(3), reader.wait()).await.unwrap().unwrap().success());
++        }
++        std::fs::remove_file(path).unwrap();
++        std::fs::remove_dir(dir).unwrap();
++    }
++
++    #[tokio::test]
++    async fn identity_reaches_python() {
++        let h = start().await;
++        assert_eq!(h.process_name.as_deref(), Some("/usr/bin/curl"));
++        assert_eq!(h.identity.signing_identifier.as_deref(), Some("com.apple.curl"));
++        assert_eq!(h.identity.pid_version, Some(7));
++        assert_eq!(h.identity.policy_revision, Some(3));
++        assert_eq!(h.identity.granted_identity.as_deref(), Some("path:/usr/bin/curl"));
++        assert_eq!(h.identity.team_id.as_deref(), Some("unsigned"));
++        assert_eq!(
++            h.identity.flow_id.as_deref(),
++            Some("0d9a4a8e-5a2b-4c39-9f3e-5b8d3b1c2a10")
++        );
++    }
++
++    #[tokio::test]
++    async fn nothing_is_relayed_before_the_status() {
++        let mut h = start().await;
++        // The app's first bytes wait in the socket, and Python's first write waits in the task.
++        h.provider.write_all(b"ClientHello").await.unwrap();
++        let mut reading = read(&h);
++        write(&h, b"server greeting");
++        assert!(nothing_readable(&mut h.provider).await);
++        assert!(timeout(Duration::from_millis(200), &mut reading).await.is_err());
++
++        report(&h, FlowReport::Admitted);
++        assert_eq!(read_frame(&mut h.provider).await, Vec::<u8>::new());
++        assert!(nothing_readable(&mut h.provider).await);
++        assert!(timeout(Duration::from_millis(200), &mut reading).await.is_err());
++
++        report(&h, FlowReport::Status(Status::Connected, None));
++        let frame = read_frame(&mut h.provider).await;
++        assert!(!frame.is_empty(), "success must be sent explicitly");
++        let status = ipc::FlowStatus::decode(frame.as_slice()).unwrap();
++        assert_eq!(status.status(), Status::Connected);
++        assert_eq!(ipc::FlowStatus::decode(&[][..]).unwrap().status(), Status::Unspecified);
++        assert_eq!(read_frame(&mut h.provider).await, b"server greeting");
++        assert_eq!(reading.await.unwrap(), b"ClientHello");
++
++        // A second report is ignored: the status is written once.
++        report(&h, FlowReport::Status(Status::Refused, None));
++        write(&h, b"!");
++        assert_eq!(read_frame(&mut h.provider).await, b"!");
++    }
++
++    #[tokio::test]
++    async fn a_failure_status_implies_admission() {
++        let mut h = start().await;
++        report(&h, FlowReport::Status(Status::Refused, Some("Connection refused".into())));
++        assert_eq!(read_frame(&mut h.provider).await, Vec::<u8>::new());
++        let status = ipc::FlowStatus::decode(read_frame(&mut h.provider).await.as_slice()).unwrap();
++        assert_eq!(status.status(), Status::Refused);
++        assert_eq!(status.message.as_deref(), Some("Connection refused"));
++        close(&h, false);
++        let mut rest = Vec::new();
++        h.provider.read_to_end(&mut rest).await.unwrap();
++        assert!(rest.is_empty());
++    }
++
++    #[tokio::test]
++    async fn closing_before_the_status_relays_nothing() {
++        let mut h = start().await;
++        report(&h, FlowReport::Admitted);
++        write(&h, b"never relayed");
++        close(&h, false);
++        assert_eq!(read_frame(&mut h.provider).await, Vec::<u8>::new());
++        let mut rest = Vec::new();
++        h.provider.read_to_end(&mut rest).await.unwrap();
++        assert!(rest.is_empty(), "{rest:?}");
++        h.task.await.unwrap().unwrap();
++    }
++
++    #[tokio::test]
++    async fn peer_close_before_status_releases_a_pending_read() {
++        let mut h = start().await;
++        report(&h, FlowReport::Admitted);
++        read_frame(&mut h.provider).await;
++        let reading = read(&h);
++        drop(h.provider);
++        timeout(Duration::from_secs(1), h.task).await.unwrap().unwrap().unwrap();
++        assert!(reading.await.is_err());
++        assert!(h.commands.is_closed());
++    }
++
++    #[tokio::test]
++    async fn an_oversized_first_frame_never_reaches_python() {
++        let (mut provider, engine) = UnixStream::pair().unwrap();
++        let (events_tx, mut events_rx) = mpsc::channel(1);
++        let (_shutdown, shutdown_rx) = shutdown::channel();
++        provider.write_u32(u32::MAX).await.unwrap();
++        let error = timeout(Duration::from_secs(1), ConnectionTask::new(engine, events_tx, shutdown_rx).run())
++            .await.unwrap().unwrap_err();
++        assert!(error.to_string().contains("Invalid flow handshake length"));
++        assert!(events_rx.recv().await.is_none());
++    }
++
++    #[tokio::test]
++    async fn an_incomplete_write_does_not_acknowledge_drain() {
++        let h = connected().await;
++        write(&h, &vec![0; 4 * 1024 * 1024]);
++        let (tx, rx) = oneshot::channel();
++        h.commands.send(TransportCommand::DrainWriter(ConnectionIdGenerator::tcp().next_id(), tx)).unwrap();
++        drop(h.provider);
++        timeout(Duration::from_secs(1), h.task).await.unwrap().unwrap().unwrap();
++        assert!(rx.await.is_err());
++    }
++
++    async fn connected() -> Harness {
++        let mut h = start().await;
++        report(&h, FlowReport::Status(Status::Connected, None));
++        read_frame(&mut h.provider).await;
++        read_frame(&mut h.provider).await;
++        h
++    }
++
++    // The known tail loss: a close queued straight after a large write must not cut the write.
++    #[tokio::test]
++    async fn a_transport_error_follows_the_last_response_bytes() {
++        let mut h = connected().await;
++        write(&h, b"response prefix");
++        report(&h, FlowReport::StreamError);
++        close(&h, false);
++        assert_eq!(read_frame(&mut h.provider).await, b"response prefix");
++        assert!(read_frame(&mut h.provider).await.is_empty(), "missing error terminator");
++        assert_eq!(h.provider.read(&mut [0; 1]).await.unwrap(), 0);
++    }
++
++    #[tokio::test]
++    async fn a_close_waits_for_written_bytes() {
++        let mut h = connected().await;
++        let body: Vec<u8> = (0..4 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
++        for chunk in body.chunks(16 * 1024) {
++            write(&h, chunk);
++        }
++        close(&h, false);
++        // A slow reader: the socket buffer fills long before the task sees the close.
++        tokio::time::sleep(Duration::from_millis(300)).await;
++        let received = relay_to_end(&mut h.provider).await;
++        assert_eq!(received.len(), body.len());
++        assert!(received == body);
++        h.task.await.unwrap().unwrap();
++    }
++
++    #[tokio::test]
++    async fn a_half_close_waits_for_written_bytes_and_keeps_reading() {
++        let mut h = connected().await;
++        let body = vec![7u8; 2 * 1024 * 1024];
++        write(&h, &body);
++        close(&h, true);
++        tokio::time::sleep(Duration::from_millis(300)).await;
++        let received = relay_to_end(&mut h.provider).await;
++        assert_eq!(received.len(), body.len());
++        // The other direction stays open after a half close.
++        h.provider.write_all(b"late request").await.unwrap();
++        assert_eq!(read(&h).await.unwrap(), b"late request");
++        h.provider.shutdown().await.unwrap();
++        assert_eq!(read(&h).await.unwrap(), b"");
++    }
++
++    #[tokio::test]
++    async fn a_read_never_blocks_a_write() {
++        let mut h = connected().await;
++        h.provider.write_all(b"a").await.unwrap();
++        assert_eq!(read(&h).await.unwrap(), b"a");
++
++        // The socket may still report stale read readiness after the first read.
++        let mut reading = read(&h);
++        tokio::time::sleep(Duration::from_millis(2)).await;
++        write(&h, b"response");
++        let answer = timeout(Duration::from_secs(2), read_frame(&mut h.provider))
++            .await
++            .expect("the write waited behind a read");
++        assert_eq!(answer, b"response");
++        assert!(timeout(Duration::from_millis(100), &mut reading).await.is_err());
++        h.provider.write_all(b"next").await.unwrap();
++        assert_eq!(reading.await.unwrap(), b"next");
++    }
++
+     fn udp_handshake() -> NewFlow {
+         NewFlow {
+             message: Some(ipc::new_flow::Message::Udp(UdpFlow {
+@@ -417,6 +911,7 @@ mod tests {
+                 tunnel_info: Some(ipc::TunnelInfo {
+                     pid: Some(42),
+                     process_name: Some("test".into()),
++                    ..Default::default()
+                 }),
+             })),
+         }
+@@ -495,103 +990,29 @@ mod tests {
+         }
+     }
+
+-    async fn spawn_tcp_connection() -> (
+-        UnixStream,
+-        tokio::task::JoinHandle<Result<()>>,
+-        UnboundedSender<TransportCommand>,
+-        crate::messages::ConnectionId,
+-        tokio::sync::watch::Sender<()>,
+-    ) {
+-        let (mut client, server) = UnixStream::pair().unwrap();
+-        let (events_tx, mut events_rx) = tokio::sync::mpsc::channel(16);
+-        let (shutdown_tx, shutdown_rx) = shutdown::channel();
+-        let task = tokio::spawn(ConnectionTask::new(server, events_tx, shutdown_rx).run());
+-
+-        let handshake = NewFlow {
+-            message: Some(ipc::new_flow::Message::Tcp(TcpFlow {
+-                remote_address: Some(ipc::Address {
+-                    host: "127.0.0.1".into(),
+-                    port: 443,
+-                }),
+-                tunnel_info: None,
+-            })),
+-        }
+-        .encode_to_vec();
+-        client.write_u32(handshake.len() as u32).await.unwrap();
+-        client.write_all(&handshake).await.unwrap();
+-
+-        let Some(TransportEvent::ConnectionEstablished {
+-            connection_id,
+-            command_tx: Some(command_tx),
+-            ..
+-        }) = events_rx.recv().await
+-        else {
+-            panic!("expected TCP connection");
+-        };
+-        (client, task, command_tx, connection_id, shutdown_tx)
+-    }
+-
+-    #[tokio::test]
+-    async fn tcp_pending_read_does_not_block_writes() {
+-        let (mut client, task, commands, id, shutdown_tx) = spawn_tcp_connection().await;
+-
+-        let (tx, rx) = oneshot::channel();
+-        commands
+-            .send(TransportCommand::ReadData(id, 1, tx))
+-            .unwrap();
+-        client.write_all(b"a").await.unwrap();
+-        assert_eq!(rx.await.unwrap(), b"a");
+-
+-        // The socket may still report stale read readiness here.
+-        let (tx, rx) = oneshot::channel();
+-        commands
+-            .send(TransportCommand::ReadData(id, 1, tx))
+-            .unwrap();
+-        tokio::time::sleep(Duration::from_millis(2)).await;
+-        commands
+-            .send(TransportCommand::WriteData(id, b"reply".to_vec()))
+-            .unwrap();
+-        let mut response = [0; 5];
+-        timeout(Duration::from_secs(1), client.read_exact(&mut response))
+-            .await
+-            .expect("pending read blocked writes")
+-            .unwrap();
+-        assert_eq!(&response, b"reply");
+-
+-        client.write_all(b"b").await.unwrap();
+-        assert_eq!(rx.await.unwrap(), b"b");
+-        drop(shutdown_tx);
+-        timeout(Duration::from_secs(1), task)
+-            .await
+-            .unwrap()
+-            .unwrap()
+-            .unwrap();
+-    }
+-
+     #[tokio::test]
+     async fn tcp_pending_write_does_not_block_reads_or_shutdown() {
+-        let (mut client, task, commands, id, shutdown_tx) = spawn_tcp_connection().await;
+-
+-        // The client never reads, so this write cannot complete.
+-        commands
+-            .send(TransportCommand::WriteData(id, vec![0; 1024 * 1024]))
++        let mut h = connected().await;
++        // The provider never reads from this socket, so this write cannot complete.
++        write(&h, &vec![0; 4 * 1024 * 1024]);
++        let (tx, mut drained) = oneshot::channel();
++        h.commands
++            .send(TransportCommand::DrainWriter(ConnectionIdGenerator::tcp().next_id(), tx))
+             .unwrap();
+-        tokio::time::sleep(Duration::from_millis(2)).await;
+-        let (tx, rx) = oneshot::channel();
+-        commands
+-            .send(TransportCommand::ReadData(id, 1, tx))
+-            .unwrap();
+-        client.write_all(b"a").await.unwrap();
++        assert!(timeout(Duration::from_millis(50), &mut drained).await.is_err());
++
++        let reading = read(&h);
++        h.provider.write_all(b"a").await.unwrap();
+         assert_eq!(
+-            timeout(Duration::from_secs(1), rx)
++            timeout(Duration::from_secs(1), reading)
+                 .await
+                 .expect("pending write blocked reads")
+                 .unwrap(),
+-            b"a"
++            b"a",
+         );
+
+-        drop(shutdown_tx);
+-        timeout(Duration::from_secs(1), task)
++        drop(h._shutdown);
++        timeout(Duration::from_secs(1), h.task)
+             .await
+             .expect("pending write blocked shutdown")
+             .unwrap()
+diff --git a/src/packet_sources/macos/provider_peer.rs b/src/packet_sources/macos/provider_peer.rs
+new file mode 100644
+index 0000000..f88efe5
+--- /dev/null
++++ b/src/packet_sources/macos/provider_peer.rs
+@@ -0,0 +1,230 @@
++use std::ffi::c_void;
++use std::os::fd::AsRawFd;
++use std::ptr;
++
++use core_foundation::{
++    base::{CFRelease, TCFType},
++    data::CFData,
++    dictionary::{CFDictionary, CFDictionaryRef},
++    string::{CFString, CFStringRef},
++};
++use nix::libc;
++use tokio::net::UnixStream;
++
++#[link(name = "Security", kind = "framework")]
++unsafe extern "C" {
++    static kSecGuestAttributeAudit: CFStringRef;
++    fn SecCodeCopyGuestWithAttributes(
++        host: *const c_void,
++        attributes: CFDictionaryRef,
++        flags: u32,
++        guest: *mut *const c_void,
++    ) -> i32;
++    fn SecRequirementCreateWithString(
++        text: CFStringRef,
++        flags: u32,
++        requirement: *mut *const c_void,
++    ) -> i32;
++    fn SecCodeCheckValidity(code: *const c_void, flags: u32, requirement: *const c_void) -> i32;
++}
++
++// Match the signed system extension, not the app or its launcher. Its kernel audit token is
++// tied to this process incarnation, so subsequent flow sockets can compare it directly.
++const REQUIREMENT: &str = r#"identifier "com.hedworth.Mitten.NetworkExtension" and anchor apple generic and certificate leaf[subject.OU] = "HD342US4ZN" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"#;
++
++// Fixed diagnostics only: never include Security status values or peer information.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum PeerRejection {
++    TokenUnavailable,
++    RequirementInvalid,
++    LookupFailed,
++    CodeMissing,
++    IdentityInvalidated,
++    CodeChanged,
++    SignatureUnreadable,
++    Unsigned,
++    RequirementUnmet,
++    ValidityFailed,
++}
++
++// Security.framework/Headers/CSCommon.h (macOS SDK).
++const SEC_CS_STATIC_CODE_NOT_FOUND: i32 = -67068;
++const SEC_CS_NO_SUCH_CODE: i32 = -67065;
++const SEC_CS_GUEST_INVALID: i32 = -67063;
++const SEC_CS_UNSIGNED: i32 = -67062;
++const SEC_CS_SIGNATURE_NOT_VERIFIABLE: i32 = -67060;
++const SEC_CS_REQ_FAILED: i32 = -67050;
++const SEC_CS_STATIC_CODE_CHANGED: i32 = -67034;
++
++impl PeerRejection {
++    pub(super) fn warning(self) -> &'static str {
++        match self {
++            Self::TokenUnavailable => "Rejected local control peer: token unavailable",
++            Self::RequirementInvalid => "Rejected local control peer: requirement invalid",
++            Self::LookupFailed => "Rejected local control peer: lookup failed",
++            Self::CodeMissing => "Rejected local control peer: code missing",
++            Self::IdentityInvalidated => "Rejected local control peer: identity invalidated",
++            Self::CodeChanged => "Rejected local control peer: code changed",
++            Self::SignatureUnreadable => "Rejected local control peer: signature unreadable",
++            Self::Unsigned => "Rejected local control peer: unsigned",
++            Self::RequirementUnmet => "Rejected local control peer: requirement unmet",
++            Self::ValidityFailed => "Rejected local control peer: validity failed",
++        }
++    }
++
++    fn requirement_result(status: i32) -> Result<(), Self> {
++        if status == 0 {
++            Ok(())
++        } else {
++            Err(Self::RequirementInvalid)
++        }
++    }
++
++    fn lookup_result(status: i32) -> Result<(), Self> {
++        Self::security_result(status, Self::LookupFailed)
++    }
++
++    fn validity_result(status: i32) -> Result<(), Self> {
++        Self::security_result(status, Self::ValidityFailed)
++    }
++
++    fn security_result(status: i32, fallback: Self) -> Result<(), Self> {
++        Err(match status {
++            0 => return Ok(()),
++            SEC_CS_STATIC_CODE_NOT_FOUND | SEC_CS_NO_SUCH_CODE => Self::CodeMissing,
++            SEC_CS_GUEST_INVALID => Self::IdentityInvalidated,
++            SEC_CS_STATIC_CODE_CHANGED => Self::CodeChanged,
++            SEC_CS_SIGNATURE_NOT_VERIFIABLE => Self::SignatureUnreadable,
++            SEC_CS_UNSIGNED => Self::Unsigned,
++            SEC_CS_REQ_FAILED => Self::RequirementUnmet,
++            _ => fallback,
++        })
++    }
++}
++
++#[derive(PartialEq, Eq)]
++pub(super) struct PeerToken([u8; 32]); // Darwin audit_token_t: eight 32-bit words.
++
++impl PeerToken {
++    pub(super) fn read(stream: &UnixStream) -> std::io::Result<Self> {
++        let mut token = Self([0; 32]);
++        let mut length = token.0.len() as libc::socklen_t;
++        // SAFETY: getsockopt receives a live descriptor and writable storage of the supplied size.
++        let status = unsafe {
++            libc::getsockopt(
++                stream.as_raw_fd(),
++                libc::SOL_LOCAL,
++                libc::LOCAL_PEERTOKEN,
++                token.0.as_mut_ptr().cast(),
++                &mut length,
++            )
++        };
++        if status != 0 {
++            return Err(std::io::Error::last_os_error());
++        }
++        if length as usize != token.0.len() {
++            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
++        }
++        Ok(token)
++    }
++
++    pub(super) fn validate_provider(&self) -> Result<(), PeerRejection> {
++        // SAFETY: Security exports this constant as a retained CFString.
++        let audit_key = unsafe { CFString::wrap_under_get_rule(kSecGuestAttributeAudit) };
++        let attrs = CFDictionary::from_CFType_pairs(&[(audit_key, CFData::from_buffer(&self.0))]);
++        let text = CFString::new(REQUIREMENT);
++        let mut rule = ptr::null();
++        let mut code = ptr::null();
++        // SAFETY: the inputs are live Core Foundation objects and the output pointers reference
++        // writable storage. Each successful Create or Copy returns one owned object.
++        unsafe {
++            let status = SecRequirementCreateWithString(text.as_concrete_TypeRef(), 0, &mut rule);
++            PeerRejection::requirement_result(status)?;
++            let status = SecCodeCopyGuestWithAttributes(ptr::null(), attrs.as_concrete_TypeRef(), 0, &mut code);
++            let result = match PeerRejection::lookup_result(status) {
++                Ok(()) => {
++                    let status = SecCodeCheckValidity(code, 0, rule);
++                    CFRelease(code);
++                    PeerRejection::validity_result(status)
++                }
++                Err(reason) => Err(reason),
++            };
++            CFRelease(rule);
++            result
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn rejection_warnings_are_fixed_and_exhaustive() {
++        use PeerRejection::*;
++        let cases = [
++            (TokenUnavailable, "token unavailable"),
++            (RequirementInvalid, "requirement invalid"),
++            (LookupFailed, "lookup failed"),
++            (CodeMissing, "code missing"),
++            (IdentityInvalidated, "identity invalidated"),
++            (CodeChanged, "code changed"),
++            (SignatureUnreadable, "signature unreadable"),
++            (Unsigned, "unsigned"),
++            (RequirementUnmet, "requirement unmet"),
++            (ValidityFailed, "validity failed"),
++        ];
++        for (reason, category) in cases {
++            assert_eq!(reason.warning(), format!("Rejected local control peer: {category}"));
++        }
++    }
++
++    #[test]
++    fn known_security_failures_have_the_same_category_at_both_stages() {
++        use PeerRejection::*;
++        // Literal values independently pin the SDK constants used by the classifier.
++        let cases = [
++            (-67068, CodeMissing),
++            (-67065, CodeMissing),
++            (-67063, IdentityInvalidated),
++            (-67034, CodeChanged),
++            (-67060, SignatureUnreadable),
++            (-67062, Unsigned),
++            (-67050, RequirementUnmet),
++        ];
++        for (status, reason) in cases {
++            assert_eq!(PeerRejection::lookup_result(status), Err(reason));
++            assert_eq!(PeerRejection::validity_result(status), Err(reason));
++            assert_eq!(PeerRejection::requirement_result(status), Err(RequirementInvalid));
++        }
++    }
++
++    #[test]
++    fn unknown_security_failures_fail_closed_with_stage_defaults() {
++        for status in [-1, 1, -67022, i32::MIN, i32::MAX] {
++            assert_eq!(PeerRejection::lookup_result(status), Err(PeerRejection::LookupFailed));
++            assert_eq!(PeerRejection::validity_result(status), Err(PeerRejection::ValidityFailed));
++            assert_eq!(
++                PeerRejection::requirement_result(status),
++                Err(PeerRejection::RequirementInvalid)
++            );
++        }
++    }
++
++    #[test]
++    fn only_success_passes_each_security_stage() {
++        assert_eq!(PeerRejection::requirement_result(0), Ok(()));
++        assert_eq!(PeerRejection::lookup_result(0), Ok(()));
++        assert_eq!(PeerRejection::validity_result(0), Ok(()));
++    }
++
++    #[tokio::test]
++    async fn an_ordinary_local_peer_is_not_the_provider() {
++        let path = std::env::temp_dir().join(format!("mitten-peer-{}.sock", std::process::id()));
++        let listener = tokio::net::UnixListener::bind(&path).unwrap();
++        let _peer = UnixStream::connect(&path).await.unwrap();
++        let (engine, _) = listener.accept().await.unwrap();
++        std::fs::remove_file(path).unwrap();
++        assert!(PeerToken::read(&engine).unwrap().validate_provider().is_err());
++    }
++}
+diff --git a/src/packet_sources/mod.rs b/src/packet_sources/mod.rs
+index e8a7c27..56810f0 100755
+--- a/src/packet_sources/mod.rs
++++ b/src/packet_sources/mod.rs
+@@ -108,6 +108,7 @@ async fn forward_packets<T: AsyncRead + AsyncWrite + Unpin>(
+                         pid: tunnel_info.as_ref().and_then(|t| t.pid),
+                         process_name: tunnel_info.and_then(|t| t.process_name),
+                         remote_endpoint: None,
++                        identity: Default::default(),
+                     },
+                 };
+                 if net_tx.try_send(event).is_err() {

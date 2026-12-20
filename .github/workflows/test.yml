@@ -1,0 +1,50 @@
+name: Mitten tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Run Debug tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/mitten-tests.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/home" "$scratch/tmp"
+          python3 -I -m venv "$scratch/venv"
+          test_env=(env -i "PATH=$PATH" "HOME=$scratch/home" "TMPDIR=$scratch/tmp" LANG=C LC_ALL=C)
+          if [[ -n "${DEVELOPER_DIR:-}" ]]; then
+            test_env+=("DEVELOPER_DIR=$DEVELOPER_DIR")
+          fi
+          "${test_env[@]}" "$scratch/venv/bin/python" -I -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --require-hashes \
+            -r Tests/requirements-schema.txt
+          # These are optional locally, but CI must never skip the schema checks.
+          "${test_env[@]}" "$scratch/venv/bin/python" -I -c '
+          import platform, shutil, sys
+          from jsonschema import Draft202012Validator
+          if sys.version_info[:2] != (3, 12) or platform.machine() != "arm64":
+              sys.exit("Schema test wheels require Python 3.12 on macOS arm64")
+          if shutil.which("swiftc") is None:
+              sys.exit("CI schema checks require swiftc")
+          '
+          "${test_env[@]}" make test PYTHON="$scratch/venv/bin/python" \
+            XCODE_FLAGS='-jobs 2 CODE_SIGNING_ALLOWED=NO' NATIVE_TEST_JOBS=2 WIRE_TEST_JOBS=2

@@ -1,0 +1,26 @@
+name: Bug report
+description: Report unexpected behavior in Mitten.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For potential vulnerabilities, follow the [security policy](https://github.com/Bigsy/mitten/blob/HEAD/SECURITY.md).
+        Use synthetic traffic and remove secrets and private data from any examples, logs or screenshots.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: What happened?
+      description: Include the steps to reproduce, the actual result and what you expected.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Mitten version or commit and macOS version
+    validations:
+      required: true
+  - type: input
+    id: capture-mode
+    attributes:
+      label: Capture mode or file type, if relevant
+      placeholder: Parcel sample, All Apps, Local Project, native capture or HAR

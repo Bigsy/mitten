@@ -1,0 +1,452 @@
+{
+  "about": "Shared identity vectors: the provider's grant matching (Engine/Redirector tests, run by Scripts/build-single-app.py) and Mitten's AppIdentity (Tests/AppIdentityTests.swift). bundles gives the CFBundleIdentifier found at each root now; signing is the process's validated team, unsigned (including ad hoc) or invalid.",
+  "matching": [
+    {
+      "name": "app executable, same team",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": "bundle:com.example.App"
+    },
+    {
+      "name": "sibling name never matches",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App",
+        "/Applications/Example.app.old": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app.old/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": null
+    },
+    {
+      "name": "nested helper app, same team",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App",
+        "/Applications/Example.app/Contents/Frameworks/Example Helper.app": "com.example.App.helper"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/Frameworks/Example Helper.app/Contents/MacOS/Example Helper",
+        "signing": "ABCDE12345"
+      },
+      "expect": "bundle:com.example.App"
+    },
+    {
+      "name": "outermost bundle root wins",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App",
+        "/Applications/Example.app/Contents/Frameworks/Example Helper.app": "com.example.App.helper"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App.helper",
+          "roots": [
+            "/Applications/Example.app/Contents/Frameworks/Example Helper.app"
+          ],
+          "binding": "ABCDE12345"
+        },
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/Frameworks/Example Helper.app/Contents/MacOS/Example Helper",
+        "signing": "ABCDE12345"
+      },
+      "expect": "bundle:com.example.App"
+    },
+    {
+      "name": "inner grant when the outer one is not granted",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App",
+        "/Applications/Example.app/Contents/Frameworks/Example Helper.app": "com.example.App.helper"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App.helper",
+          "roots": [
+            "/Applications/Example.app/Contents/Frameworks/Example Helper.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/Frameworks/Example Helper.app/Contents/MacOS/Example Helper",
+        "signing": "ABCDE12345"
+      },
+      "expect": "bundle:com.example.App.helper"
+    },
+    {
+      "name": "app moved after enabling, new root added when seen",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App",
+        "/Users/dev/Apps/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app",
+            "/Users/dev/Apps/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Users/dev/Apps/Example.app/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": "bundle:com.example.App"
+    },
+    {
+      "name": "moved app at a root not yet added",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App",
+        "/Users/dev/Apps/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Users/dev/Apps/Example.app/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": null
+    },
+    {
+      "name": "ad hoc rebuild at the same path keeps its grant",
+      "bundles": {
+        "/Users/dev/Build/Products/Debug/Tool.app": "com.example.Tool"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.Tool",
+          "roots": [
+            "/Users/dev/Build/Products/Debug/Tool.app"
+          ],
+          "binding": "unsigned"
+        }
+      ],
+      "process": {
+        "path": "/Users/dev/Build/Products/Debug/Tool.app/Contents/MacOS/Tool",
+        "signing": "unsigned"
+      },
+      "expect": "bundle:com.example.Tool"
+    },
+    {
+      "name": "different bundle ID at the same path",
+      "bundles": {
+        "/Applications/Example.app": "com.other.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": null
+    },
+    {
+      "name": "bundle gone from the root",
+      "bundles": {},
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": null
+    },
+    {
+      "name": "same bundle ID from another team (also after a relaunch: the saved binding is never re-resolved)",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "ZZZZZ99999"
+      },
+      "expect": null
+    },
+    {
+      "name": "code that fails validation",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "invalid"
+      },
+      "expect": null
+    },
+    {
+      "name": "unsigned binding, now signed by a team",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "unsigned"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "ABCDE12345"
+      },
+      "expect": null
+    },
+    {
+      "name": "team binding, process unsigned",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/Example",
+        "signing": "unsigned"
+      },
+      "expect": null
+    },
+    {
+      "name": "path grant, exact executable",
+      "bundles": {},
+      "grants": [
+        {
+          "app": "path:/opt/bin/client",
+          "executable": "/opt/bin/client",
+          "binding": "unsigned"
+        }
+      ],
+      "process": {
+        "path": "/opt/bin/client",
+        "signing": "unsigned"
+      },
+      "expect": "path:/opt/bin/client"
+    },
+    {
+      "name": "path grant never matches a longer name",
+      "bundles": {},
+      "grants": [
+        {
+          "app": "path:/opt/bin/client",
+          "executable": "/opt/bin/client",
+          "binding": "unsigned"
+        }
+      ],
+      "process": {
+        "path": "/opt/bin/client-worker",
+        "signing": "unsigned"
+      },
+      "expect": null
+    },
+    {
+      "name": "path grant never matches a child path",
+      "bundles": {},
+      "grants": [
+        {
+          "app": "path:/opt/bin/client",
+          "executable": "/opt/bin/client",
+          "binding": "unsigned"
+        }
+      ],
+      "process": {
+        "path": "/opt/bin/client/inner",
+        "signing": "unsigned"
+      },
+      "expect": null
+    },
+    {
+      "name": "exact executable grant wins over its bundle",
+      "bundles": {
+        "/Applications/Example.app": "com.example.App"
+      },
+      "grants": [
+        {
+          "app": "bundle:com.example.App",
+          "roots": [
+            "/Applications/Example.app"
+          ],
+          "binding": "ABCDE12345"
+        },
+        {
+          "app": "path:/Applications/Example.app/Contents/MacOS/tool",
+          "executable": "/Applications/Example.app/Contents/MacOS/tool",
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/Applications/Example.app/Contents/MacOS/tool",
+        "signing": "ABCDE12345"
+      },
+      "expect": "path:/Applications/Example.app/Contents/MacOS/tool"
+    },
+    {
+      "name": "path grant with a team",
+      "bundles": {},
+      "grants": [
+        {
+          "app": "path:/opt/homebrew/bin/node",
+          "executable": "/opt/homebrew/bin/node",
+          "binding": "ABCDE12345"
+        }
+      ],
+      "process": {
+        "path": "/opt/homebrew/bin/node",
+        "signing": "ZZZZZ99999"
+      },
+      "expect": null
+    }
+  ],
+  "system": [
+    {
+      "path": "/System/Library/PrivateFrameworks/AssistantServices.framework/Versions/A/Support/assistantd",
+      "system": true
+    },
+    {
+      "path": "/usr/libexec/parsecd",
+      "system": true
+    },
+    {
+      "path": "/usr/sbin/mDNSResponder",
+      "system": true
+    },
+    {
+      "path": "/sbin/launchd",
+      "system": true
+    },
+    {
+      "path": "/Library/Apple/System/Library/CoreServices/XProtect.app/Contents/MacOS/XProtect",
+      "system": true
+    },
+    {
+      "path": "/System/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking",
+      "system": true
+    },
+    {
+      "path": "/System/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
+      "system": false
+    },
+    {
+      "path": "/usr/bin/curl",
+      "system": false
+    },
+    {
+      "path": "/bin/zsh",
+      "system": false
+    },
+    {
+      "path": "/usr/bin/python3",
+      "system": false
+    },
+    {
+      "path": "/Applications/Safari.app/Contents/MacOS/Safari",
+      "system": false
+    },
+    {
+      "path": "/System/Applications/Mail.app/Contents/MacOS/Mail",
+      "system": false
+    },
+    {
+      "path": "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/1/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper",
+      "system": false
+    },
+    {
+      "path": "/opt/homebrew/bin/node",
+      "system": false
+    },
+    {
+      "path": "/usr/local/bin/tool",
+      "system": false
+    },
+    {
+      "path": "/Library/Application Support/Vendor/agent",
+      "system": false
+    }
+  ]
+}

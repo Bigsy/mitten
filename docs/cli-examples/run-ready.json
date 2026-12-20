@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "127.0.0.1",
+    "state": "live",
+    "session": "share-example",
+    "mode": "project",
+    "expiresIn": 240,
+    "runOrigin": "https://127.0.0.1:7443"
+  },
+  "rows": [],
+  "truncated": false,
+  "run": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "state": "ready",
+    "marker": "22222222-2222-4222-8222-222222222222",
+    "expiresIn": 45,
+    "matched": 0,
+    "pending": 0,
+    "reasons": []
+  }
+}

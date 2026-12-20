@@ -1,0 +1,100 @@
+--- a/src/packet_sources/macos.rs
++++ b/src/packet_sources/macos.rs
+@@ -35,11 +35,17 @@
+ 
+ async fn start_redirector(listener_addr: String) -> Result<()> {
+     log::debug!("Starting redirector app...");
++    let host = std::env::var("MITTEN_HOST_EXECUTABLE")
++        .context("Start local capture from the installed Mitten app.")?;
++    if !std::path::Path::new(&host).is_absolute() {
++        bail!("Mitten host path must be absolute.");
++    }
+     let redirector_process =
+-        Command::new("/Applications/Mitmproxy Redirector.app/Contents/MacOS/Mitmproxy Redirector")
++        Command::new(host)
++            .arg("--mitten-extension")
+             .arg(listener_addr)
+             .stdin(Stdio::piped())
+             .stdout(Stdio::piped())
+-            .stderr(Stdio::piped())
++            .stderr(Stdio::inherit())
+             .spawn()
+             .context("Failed to launch macos-redirector app.")?;
+--- a/mitmproxy-rs/src/server/local_redirector.rs
++++ b/mitmproxy-rs/src/server/local_redirector.rs
+@@ -137,19 +137,8 @@
+     }
+     #[cfg(target_os = "macos")]
+     {
+-        let module_filename = py.import("mitmproxy_macos")?.filename()?;
+-        let redirector_tar = std::path::Path::new(module_filename.to_str()?)
+-            .parent()
+-            .ok_or_else(|| anyhow::anyhow!("invalid path"))?
+-            .join("Mitmproxy Redirector.app.tar");
+-        let copy_task = macos::copy_redirector_app(redirector_tar)?;
+         let conf = MacosConf;
+         pyo3_async_runtimes::tokio::future_into_py(py, async move {
+-            if let Some(copy_task) = copy_task {
+-                tokio::task::spawn_blocking(copy_task)
+-                    .await
+-                    .map_err(|e| anyhow::anyhow!("failed to copy: {e}"))??;
+-            }
+             let (server, conf_tx) =
+                 Server::init(conf, handle_tcp_stream, handle_udp_stream).await?;
+             Ok(LocalRedirector::new(server, conf_tx))
+@@ -161,55 +150,3 @@
+     ))
+ }
+ 
+-#[cfg(target_os = "macos")]
+-mod macos {
+-    use super::*;
+-    use anyhow::{Context, Result};
+-    use std::path::{Path, PathBuf};
+-    use std::{env, fs};
+-
+-    /// Ensure "Mitmproxy Redirector.app" is installed into /Applications and up-to-date.
+-    pub(super) fn copy_redirector_app(
+-        redirector_tar: PathBuf,
+-    ) -> PyResult<Option<impl FnOnce() -> Result<()>>> {
+-        if env::var_os("MITMPROXY_KEEP_REDIRECTOR").is_some_and(|x| x == "1") {
+-            log::info!("Using existing mitmproxy redirector app.");
+-            return Ok(None);
+-        }
+-
+-        if !redirector_tar.exists() {
+-            return Err(anyhow::anyhow!("{} does not exist", redirector_tar.display()).into());
+-        }
+-        let expected_mtime = fs::metadata(&redirector_tar)
+-            .and_then(|x| x.modified())
+-            .context("failed to get mtime for redirector")?;
+-
+-        let info_plist = Path::new("/Applications/Mitmproxy Redirector.app/Contents/Info.plist");
+-        if let Ok(actual_mtime) = fs::metadata(info_plist).and_then(|m| m.modified()) {
+-            if actual_mtime == expected_mtime {
+-                log::debug!("Existing mitmproxy redirector app is up-to-date.");
+-                return Ok(None);
+-            }
+-            log::info!("Updating mitmproxy redirector app...");
+-        } else {
+-            log::info!("Installing mitmproxy redirector app...");
+-        };
+-
+-        Ok(Some(move || {
+-            let archive_file = fs::File::open(redirector_tar)?;
+-            let mut archive = tar::Archive::new(archive_file);
+-            let destination_path = Path::new("/Applications/Mitmproxy Redirector.app/");
+-            if destination_path.exists() {
+-                // archive.unpack with overwrite does not work, so we do this.
+-                fs::remove_dir_all(destination_path)
+-                    .context("failed to remove existing mitmproxy redirector app")?;
+-            }
+-            archive
+-                .unpack(destination_path.parent().unwrap())
+-                .context("failed to unpack redirector")?;
+-            fs::File::open(info_plist)
+-                .and_then(|f| f.set_modified(expected_mtime))
+-                .context("failed to set redirector mtime")
+-        }))
+-    }
+-}

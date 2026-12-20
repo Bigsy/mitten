@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "live",
+    "session": "share-1",
+    "mode": "proxyListener",
+    "expiresIn": 240,
+    "hostInspectionActive": true
+  },
+  "rows": [],
+  "truncated": false,
+  "diagnostics": [
+    {
+      "code": "readOnly",
+      "guidance": "CLI sharing is read-only. HTTPS inspection requires separate approval."
+    },
+    {
+      "code": "live",
+      "guidance": "Only new matching HTTPS traffic is shared. For missing rows check the client's proxy address, authentication and bypass list. Find this run's settings in Capture → Proxy Listener."
+    },
+    {
+      "code": "hostApproved",
+      "guidance": "Exact host approved. Check that the CONNECT host and TLS server name (SNI) both match it and that the client trusts Mitten’s CA. Retry on a fresh connection."
+    }
+  ],
+  "clientPlan": {
+    "runtime": "node",
+    "runtimeVersion": "26.7.0",
+    "executableOnPath": true,
+    "nodeProxyFlag": "documented",
+    "origin": "https://api.example.test:8443",
+    "routeEvidence": "unknown",
+    "clientTrust": "unknown",
+    "route": "See Capture → Proxy Listener → Show Client Configuration for this run’s port and authentication.",
+    "configuration": "For built-in fetch, use HTTPS_PROXY and --use-env-proxy (Node 22.21+ on 22.x or 24.5+). Any password goes in the child environment. For other versions or libraries, check proxy support first or use curl.",
+    "approval": "Exact host approved. Reconnect with the same TLS server name.",
+    "trust": "Client trust is unknown. For inspection, choose Capture → Public CA Certificate… → Reveal in Finder and use NODE_EXTRA_CA_CERTS at startup for built-in fetch.",
+    "nextStep": "Open Capture Setup → Client Setup to preview a fresh marked request. Match the printed marker in Mitten.",
+    "undo": "Viewing this guide changes nothing. Leave existing sessions in place."
+  }
+}

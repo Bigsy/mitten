@@ -1,0 +1,124 @@
+{
+  "about": "Host and path rule fields: what Mitten's mock editor saves (SavedMockDraft.savedRule, SavedRule.Match.validPatternPath; Tests/SavedRulesTests.swift) against the engine's RuleMatch.parse (Engine/mitten_events.py; Tests/test_vectors.py). The engine refuses a whole setRules command over one rejected rule. Ports are the integers the app sends. Each host is what the user enters and key what the app saves, or null when the app refuses it; the engine must accept every key unchanged.",
+  "paths": {
+    "accepted": [
+      "/",
+      "/orders",
+      "/v1/a%2F*",
+      "/v1/*",
+      "/*",
+      "//double",
+      "/caf\u00E9",
+      "/a;b=c,d",
+      "/\u0301x",
+      "/a\u00A0b"
+    ],
+    "rejected": [
+      "",
+      "orders",
+      "*",
+      "/a b",
+      "/a\tb",
+      "/a\u0000b",
+      "/a\u007Fb",
+      "/a#b",
+      "/a?b",
+      "/a?\u0301",
+      "/a*b",
+      "/**",
+      "/a*\u0301",
+      "/a*\u0301b"
+    ]
+  },
+  "methods": {
+    "accepted": [
+      "GET",
+      "pOsT",
+      "M-SEARCH",
+      "!#$%&'*+.^_`|~-",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    ],
+    "rejected": [
+      "GE T",
+      "GET/",
+      "G\u00C9T",
+      "GET\n",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    ]
+  },
+  "ports": {
+    "accepted": [
+      1,
+      80,
+      8443,
+      65535
+    ],
+    "rejected": [
+      0,
+      65536,
+      99999
+    ]
+  },
+  "hosts": [
+    {
+      "host": "api.example.test",
+      "key": "api.example.test"
+    },
+    {
+      "host": "API.Example.TEST.",
+      "key": "api.example.test"
+    },
+    {
+      "host": "my_host.example",
+      "key": "my_host.example"
+    },
+    {
+      "host": "-leading.example",
+      "key": "-leading.example"
+    },
+    {
+      "host": "localhost",
+      "key": "localhost"
+    },
+    {
+      "host": "127.0.0.1",
+      "key": "127.0.0.1"
+    },
+    {
+      "host": "[::1]",
+      "key": "[::1]"
+    },
+    {
+      "host": "::FFFF:192.0.2.1",
+      "key": "[::ffff:c000:201]"
+    },
+    {
+      "host": "fe80::1%en0",
+      "key": "[fe80::1]"
+    },
+    {
+      "host": "",
+      "key": null
+    },
+    {
+      "host": "b\u00FCcher.example",
+      "key": null
+    },
+    {
+      "host": "a b.example",
+      "key": null
+    },
+    {
+      "host": "example..com",
+      "key": null
+    },
+    {
+      "host": "[example.com]",
+      "key": null
+    },
+    {
+      "host": "example.com:8080",
+      "key": null
+    }
+  ]
+}

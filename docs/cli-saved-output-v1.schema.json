@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mitten saved metadata output v1",
+  "description": "Separate closed saved-command record. The client additionally validates exact host syntax, request filters, row cardinality, UUID identity/order, distinct list IDs/sequences and descending list sequence. List truncation is true iff another authorized match exists; no totals or cursor. Recorded metadata cannot establish original service delivery.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "scope",
+        "rows",
+        "truncated"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/row"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "error",
+        "rows",
+        "truncated"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "error": {
+          "enum": [
+            "denied",
+            "expired",
+            "staleSession",
+            "notFound",
+            "invalidRequest",
+            "unsupportedVersion",
+            "oversized"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "truncated": {
+          "const": false
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "state",
+        "session",
+        "mode",
+        "expiresIn"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^[!-~]+$",
+          "description": "Canonical exact ASCII DNS name, dotted-decimal IPv4 or bracketed compressed IPv6 accepted by CLISavedHost. All ports; no source identity."
+        },
+        "state": {
+          "const": "offline"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+        },
+        "mode": {
+          "const": "savedCapture"
+        },
+        "expiresIn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "method",
+        "state",
+        "sequence"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "HEAD",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS",
+            "CONNECT",
+            "TRACE",
+            "TLS",
+            "OTHER"
+          ]
+        },
+        "state": {
+          "enum": [
+            "decoded",
+            "failed",
+            "interrupted",
+            "opaqueEnded",
+            "opaqueClosed",
+            "opaqueError"
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 999
+        },
+        "milliseconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "TLS"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "opaqueEnded",
+                  "opaqueClosed",
+                  "opaqueError"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "status"
+              ]
+            }
+          },
+          "else": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "decoded",
+                  "failed",
+                  "interrupted"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "decoded"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "status"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "interrupted",
+                  "opaqueEnded"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "milliseconds"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

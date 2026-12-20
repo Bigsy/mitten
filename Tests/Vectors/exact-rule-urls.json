@@ -1,0 +1,72 @@
+{
+  "about": "Exact rule URLs: the engine's valid_exact_rule_url (Engine/mitten_events.py; Tests/test_vectors.py, and the joiner cases in Tests/engine_test_capture.py, whose pinned runtime has idna) and Mitten's SavedRule.Match.validExactURL (Tests/SavedRulesTests.swift). The engine refuses a whole setRules command over one rejected URL. A host label with a zero-width joiner is checked with IDNA 2008 by the engine and with Foundation's UTS 46 by the app; the joiner vectors cover labels both judge alike.",
+  "accepted": [
+    "http://example.com",
+    "http://example.com/x",
+    "http://example.com?q=1",
+    "https://API.Example.test:443/v1/orders?quantity=0&escape=%2F&name=caf\u00E9",
+    "http://example.com:8080/x",
+    "http://example.com:00080/x",
+    "http://example.com:1/",
+    "http://example.com:65535/",
+    "http://example.com/a%20b",
+    "http://example.com/caf\u00E9",
+    "http://example.com/a?b?c=/d",
+    "http://my_host.example/",
+    "http://ex%41mple.com/",
+    "http://b\u00FCcher.example/",
+    "http://127.0.0.1:31005/api",
+    "http://[::1]:8443/x",
+    "http://[::ffff:192.0.2.1]/",
+    "http://[fe80::1%en0]:8080/orders",
+    "http://[fe80::1%25en0]/x",
+    "http://[fe80::1%25en%30]/x",
+    "http://[fe80::1%25]/x"
+  ],
+  "rejected": [
+    "http://example.com:/x",
+    "http://example.com:0/x",
+    "http://example.com:000/x",
+    "http://example.com:65536/x",
+    "http://example.com:99999/x",
+    "http://example.com:+80/x",
+    "http://example.com:80:80/x",
+    "http://example.com/a b",
+    "http://example.com/a\tb",
+    "http://example.com/a\u007Fb",
+    "http://example.com/#fragment",
+    "HTTP://example.com/",
+    "ftp://example.com/",
+    "http:example.com/",
+    "http://",
+    "http:///x",
+    "http://?q",
+    "http://user@example.com/",
+    "http://user:pass@example.com/",
+    "http://exa[mple.com/",
+    "http://ex%4Gmple.com/",
+    "http://ex%4/",
+    "http://ex\\ample.com/",
+    "http://example\u00A0.com/",
+    "http://example\u00AD.com/",
+    "http://[::1/x",
+    "http://[]/x",
+    "http://[::g]/x",
+    "http://[::1]x/",
+    "http://[fe80::1%]/x"
+  ],
+  "joiners": {
+    "accepted": [
+      "http://\u0646\u0627\u0645\u0647\u200C\u0627\u06CC.example/orders",
+      "http://\u0915\u094D\u200D\u0937.example/orders",
+      "http://\u0915\u094D\u200D\u0937%2D\u0915.example/orders",
+      "http://\u0646\u0627\u0645\u0647\u200C\u0627\u06CC%2Eexample/orders"
+    ],
+    "rejected": [
+      "http://api\u200C.example/orders",
+      "http://api\u200D.example/orders",
+      "http://a_b\u0915\u094D\u200D\u0937.example/orders",
+      "http://\u0915\u094D\u200D\u0937\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915\u0915.example/orders"
+    ]
+  }
+}

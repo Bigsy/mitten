@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Mitten is an HTTP and HTTPS debugging proxy for Mac. Try saved filters, inspect a failed request and compare the retry in an interactive browser demo.">
+  <title>Mitten — HTTPS debugging for Mac</title>
+  <link rel="icon" href="assets/mitten.svg">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="demo.css">
+  <script defer src="filters.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.15c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.46-2.31 1.2-3.12-.12-.3-.52-1.48.12-3.08 0 0 .98-.32 3.2 1.19a11.1 11.1 0 0 1 5.82 0c2.22-1.51 3.2-1.19 3.2-1.19.64 1.6.24 2.78.12 3.08.75.81 1.2 1.85 1.2 3.12 0 4.46-2.72 5.44-5.31 5.73.42.36.79 1.07.79 2.16v3.17c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+    </symbol>
+    <symbol id="spark" viewBox="0 0 28 34"><path fill="currentColor" stroke="none" d="M14 0Q15 15 28 17Q15 19 14 34Q12 19 0 17Q12 15 14 0"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="replay-icon" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+    <symbol id="activity" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="bookmark" viewBox="0 0 24 24"><path d="M5 5q0-2 2-2h10q2 0 2 2v16l-7-5-7 5Z"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2M12 17h.01"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="note-icon" viewBox="0 0 24 24"><path d="M5 3h14q2 0 2 2v9l-7 7H5q-2 0-2-2V5q0-2 2-2ZM14 21v-7h7M8 8h8m-8 4h3"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7"/></symbol>
+  </svg>
+
+  <header class="wrap">
+    <a class="brand" href="#top"><img src="assets/mitten.svg" alt="" width="43" height="45">Mitten</a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#cli">CLI</a>
+      <a href="#faq">FAQ</a>
+      <button id="theme" type="button" hidden>
+        <svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z"/></svg>
+      </button>
+      <a class="github" aria-label="Mitten on GitHub" href="https://github.com/Bigsy/mitten"><svg aria-hidden="true"><use href="#github"/></svg> GitHub</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="intro" aria-labelledby="headline">
+      <h1 id="headline">Get your <span>mitts<svg viewBox="0 0 210 16" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 12Q96-7 203 6Q211 7 208 10Q109 5 7 16Q-2 17 3 12"/></svg></span> on<br>HTTPS traffic.</h1>
+      <p>A native debugging proxy for macOS. Find a failed request, inspect the payload and replay it with a fix.</p>
+      <div class="actions">
+        <a href="#demo" class="cta"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3l10 6q1.6 1 0 2l-10 6Q5 18 5 16.2Z" fill="currentColor"/></svg>Try the demo</a>
+        <a class="download" href="https://github.com/Bigsy/mitten/releases" aria-describedby="requirements">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          Download for Mac
+        </a>
+      </div>
+      <small id="requirements">Apple silicon · macOS 26 or later · Public beta</small>
+      <div class="scene" aria-hidden="true">
+        <svg class="rays" viewBox="0 0 80 72"><path d="m12 12 26 28M48 3l7 26M3 50l26 9"/></svg>
+        <svg class="spark one"><use href="#spark"/></svg>
+        <svg class="spark two"><use href="#spark"/></svg>
+        <svg class="spark three"><use href="#spark"/></svg>
+        <img class="yarn" src="assets/yarn.svg" alt="">
+        <img class="kitten" src="assets/kitten.webp" alt="" fetchpriority="high" width="1254" height="1254">
+      </div>
+    </section>
+
+    <section id="demo" aria-label="Interactive demo of a sample capture" tabindex="-1">
+      <div class="window">
+        <div class="toolbar">
+          <span class="lights" aria-hidden="true"></span>
+          <button id="toggle" aria-label="Toggle sidebar" title="Apps and domains" aria-controls="sidebar" aria-expanded="true"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+          <strong>Mitten</strong>
+          <span class="sample">Sample<span>capture</span></span>
+          <div class="search" role="search" aria-label="Sample traffic">
+            <svg aria-hidden="true"><use href="#search"/></svg>
+            <input id="query" type="search" placeholder="Filter traffic" aria-label="Filter traffic" spellcheck="false" autocomplete="off" autocapitalize="none">
+            <button id="clear" title="Clear filter" aria-label="Clear filter" hidden><svg aria-hidden="true"><use href="#cross"/></svg></button>
+            <button id="syntax" title="Traffic filter syntax" aria-label="Traffic filter syntax" aria-controls="popover" aria-expanded="false"><svg aria-hidden="true"><use href="#help"/></svg></button>
+            <button id="saved" title="Saved Filters" aria-label="Saved Filters" aria-controls="popover" aria-expanded="false"><svg aria-hidden="true"><use href="#bookmark"/></svg><span>Saved</span></button>
+            <div id="popover" role="dialog" aria-labelledby="pop-title" hidden>
+              <div class="pop-head">
+                <strong id="pop-title"></strong>
+                <button id="dismiss" aria-label="Close"><svg aria-hidden="true"><use href="#cross"/></svg></button>
+              </div>
+              <div id="library" hidden>
+                <button id="save-current">+ Save Current Filter…</button>
+                <div id="presets"></div>
+                <p>Demo filters last until you reset or reload.</p>
+              </div>
+              <form id="save-form" hidden>
+                <code id="save-query"></code>
+                <label for="filter-name">Name</label>
+                <input id="filter-name" placeholder="Filter name" required maxlength="64" autocomplete="off">
+                <div class="actions-row"><button type="button" id="cancel-save">Cancel</button><button class="primary">Save</button></div>
+              </form>
+              <div id="examples" hidden>
+                <p>Choose an example to try it. Combine terms to narrow your results.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="workspace">
+          <aside id="sidebar" aria-label="Filter by app or domain">
+            <div id="all-scope"></div>
+            <p>Saved filters</p>
+            <div id="shortcuts"></div>
+            <div id="scopes"></div>
+          </aside>
+          <div class="traffic">
+            <div class="quick" role="group" aria-label="Quick filters">
+              <div id="protocols" role="group" aria-label="Protocol"></div>
+              <div id="types" role="group" aria-label="Content type"></div>
+              <button id="hide-system" aria-label="Hide System Traffic" aria-pressed="false" title="Hide requests from macOS services">Hide System<span> Traffic</span></button>
+            </div>
+            <div class="columns" role="group" aria-label="Sort requests"></div>
+            <div id="rows" role="group" aria-label="Requests"></div>
+          </div>
+          <section id="inspector" aria-label="Selected request and response"></section>
+        </div>
+        <div class="status"><span id="count" aria-live="polite"></span><span>Simulated traffic</span><button id="reset"><svg aria-hidden="true"><use href="#replay-icon"/></svg>Reset demo</button></div>
+      </div>
+      <div class="hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 5 17 3-7 7-3zM14 15l6 6"/></svg>
+        <span id="tip" role="status">Try it yourself. Select the 422 order, fix the quantity, and resend.</span>
+      </div>
+      <noscript>Enable JavaScript to try the offline Parcel demo.</noscript>
+    </section>
+
+    <section id="features" class="section">
+      <h2>From failed request to working fix.</h2>
+      <div class="grid">
+        <article>
+          <svg><use href="#activity"/></svg>
+          <h3>Find the right request</h3>
+          <p>Pick an app window or pin a domain. Combine HTTPS and JSON with <code>status:4xx</code>, then save the filter for the next time a test fails.</p>
+        </article>
+        <article>
+          <svg><use href="#search"/></svg>
+          <h3>Inspect the payload</h3>
+          <p>Search headers and body previews, trace a field through nested JSON, or inspect an upload in hex. Add a note to the request.</p>
+        </article>
+        <article>
+          <svg><use href="#replay-icon"/></svg>
+          <h3>Edit and replay</h3>
+          <p>Change a request and compare the responses side by side. Start fresh from a Postman collection or an OpenAPI description, or copy as cURL.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg>
+          <h3>Pause and mock</h3>
+          <p>Set a breakpoint to change a request in flight. Replay a saved response with a delay to test timeouts, or route traffic to another server with Map Remote.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+          <h3>Connect one client</h3>
+          <p>Point a test client at the Proxy Listener or launch a configured terminal. Use a Local Project Session for a single loopback or OrbStack service.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><path d="M12 16V3M7 8l5-5 5 5M5 12H3v7q0 2 2 2h14q2 0 2-2v-7h-2"/></svg>
+          <h3>Share a capture</h3>
+          <p>Reopen a <code>.mitten</code> recording offline with your notes. Import HAR files or export a HAR with recognised credentials masked by default.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="cli" class="section">
+      <div>
+        <h2>From the terminal</h2>
+        <p>The current build includes a CLI and an optional skill for coding agents. Install either from the Mitten menu.</p>
+        <img src="assets/sleeping.webp" alt="The Mitten kitten taking a nap" width="240" height="160" loading="lazy">
+      </div>
+      <div>
+        <h3>Catch a failing POST</h3>
+        <p>In <strong>Capture → CLI Access</strong>, share one HTTPS host for five minutes. Run the export command in your shell, reproduce the failure, then list the matching requests.</p>
+        <pre><code>mitten flows list --method POST --status 4xx</code></pre>
+        <p>Live sharing starts with metadata for new traffic from all clients on that host. You can include a JSON error field and stop sharing at any time.</p>
+        <a href="#demo" id="try-filter">Try this filter in the demo <svg class="up" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </section>
+    <section id="faq" class="section">
+      <h2>Common questions</h2>
+      <div>
+        <details><summary>Which Macs can run Mitten?</summary><p>Mitten runs on Apple silicon Macs with macOS 26 or later. You can try the sample above in a browser on any platform.</p></details>
+        <details id="roadmap"><summary>How do I install Mitten?</summary><p>Download the DMG from the <a href="https://github.com/Bigsy/mitten/releases">releases page</a>. Open the disk image and drag Mitten into Applications. You can also find a ZIP and SHA-256 checksums under <strong>Assets</strong>.</p></details>
+        <details><summary>Can I save my filters?</summary><p>Use the bookmark beside the search field to save a query by name. The Mac app stores filters locally and lets you import and export them as plain-text JSON. The demo keeps your filters, notes and replay in this tab until you reset or reload.</p></details>
+        <details><summary>How do I capture traffic?</summary><p>All Apps uses a macOS Network Extension on ports 80, 443, 8080 and 8443. For a single client, start a standalone Proxy Listener without the extension. Open Capture Setup to check routing, configure the client and test its connection.</p></details>
+        <details><summary>How does HTTPS inspection work?</summary><p>By default you see the connection endpoints and byte counts. To inspect content, trust Mitten’s local certificate authority, approve an app, executable or exact host, and make a new connection. The Proxy Listener uses exact host approvals.</p></details>
+        <details><summary>Does my traffic leave my Mac?</summary><p>Your apps still contact their destinations. Mitten keeps captures on your Mac with no account or telemetry. Review exports for sensitive data. If you share traffic with a coding agent, it may send that information to its model.</p></details>
+        <details><summary>Can I build Mitten from source?</summary><p>Yes. Follow the <a href="https://github.com/Bigsy/mitten/blob/main/docs/development.md">build guide</a> to run Mitten on an Apple silicon Mac with Xcode and Python. Mitten uses the <a href="https://github.com/Bigsy/mitten/blob/main/LICENSE">MIT license</a>. The bundled capture engine, mitmproxy, and other dependencies keep their own licenses.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/mitten.svg" alt="" width="36" height="38">Mitten</a>
+    <a href="#top">Back to top <svg class="up"><use href="#arrow"/></svg></a>
+  </footer>
+</body>
+</html>

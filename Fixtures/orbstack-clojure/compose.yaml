@@ -1,0 +1,44 @@
+x-python: &python python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+
+x-origin: &origin
+  image: *python
+  entrypoint: [python, -B, /fixture/services.py, origin, --bind, 0.0.0.0, --certs, /certs]
+  volumes:
+    - ./services.py:/fixture/services.py:ro
+    - ./project_client.py:/fixture/project_client.py:ro
+    - ${PROOF_CERTS:?}:/certs:ro
+
+x-caller: &caller
+  image: eclipse-temurin:21-jdk@sha256:c861c938f5ca89b5f2c22ac53d1dc270a1b029bace4fbccb6aa7966d569656d0
+  command: [sleep, infinity]
+  volumes:
+    - ./client.clj:/fixture/client.clj:ro
+    - ./mitten_client.clj:/fixture/mitten_client.clj:ro
+    - ${PROOF_JARS:?}:/jars:ro
+    - ${PROOF_TRUST:?}:/trust:ro
+
+services:
+  orders:
+    <<: *origin
+    command: [--identity, "${PROOF_PROJECT:?}-orders"]
+  replacement:
+    <<: *origin
+    command: [--identity, "${PROOF_PROJECT:?}-replacement"]
+    networks:
+      default:
+        aliases: [orders]
+  worker:
+    <<: *caller
+    volumes:
+      - ./client.clj:/fixture/client.clj:ro
+      - ./mitten_client.clj:/fixture/mitten_client.clj:ro
+      - ${PROOF_JARS:?}:/jars:ro
+      - ${PROOF_WORKER_TRUST:?}:/trust:ro
+  other: *caller
+  relay:
+    image: *python
+    command: [python, -B, /fixture/services.py, relay, --bind, 0.0.0.0, --secret, /relay/token, --lease, "${PROOF_LEASE:?}"]
+    volumes:
+      - ./services.py:/fixture/services.py:ro
+      - ./project_client.py:/fixture/project_client.py:ro
+      - ${PROOF_RELAY:?}:/relay:ro

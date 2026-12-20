@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.example.test",
+    "state": "paused",
+    "session": "share-example",
+    "mode": "allApps",
+    "expiresIn": 240,
+    "captureControl": true,
+    "hostInspectionActive": true
+  },
+  "rows": [],
+  "truncated": false,
+  "operation": {
+    "id": "33333333-3333-4333-8333-333333333333",
+    "action": "capturePause",
+    "state": "succeeded"
+  }
+}

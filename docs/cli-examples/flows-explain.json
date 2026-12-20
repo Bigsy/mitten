@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "scope": {
+    "host": "api.parcel.test",
+    "state": "live",
+    "session": "D2D68038-C31C-40A5-9D35-0C789036718F",
+    "mode": "allApps",
+    "expiresIn": 240
+  },
+  "rows": [
+    {
+      "id": "217C92F7-9879-4CA8-824C-59569A7474E9",
+      "method": "POST",
+      "state": "pending",
+      "mocked": false,
+      "mapped": false,
+      "streamed": false,
+      "sequence": 1
+    }
+  ],
+  "truncated": false,
+  "explanation": {
+    "decisions": [
+      {
+        "phase": "request",
+        "action": "breakpoint",
+        "outcome": "held"
+      }
+    ],
+    "holdQueue": {
+      "state": "observed",
+      "phases": [
+        "request"
+      ]
+    }
+  }
+}
