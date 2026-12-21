@@ -39,7 +39,38 @@ connections. Removing Mitten’s CA suspends the saved grants. **Capture →
 HTTPS Certificate…** manages the CA and lists saved grants even if their app
 or domain has no traffic in the sidebar.
 
-## Localhost capture
+## Watch a localhost port
+
+All Apps skips localhost. To capture requests to a server on this Mac, choose
+**Capture → Watch Localhost Ports…** or **Watch a Port…** in the sidebar, then
+switch on your server’s port. You can also enter the port of a server you have
+yet to start, or filter for `localhost:3000` and choose **Watch Port 3000**.
+
+Mitten captures connections from any client to that port on `127.0.0.1` and
+`::1`, including browsers, curl, Node.js and the JVM. Clients need no proxy
+settings and plain HTTP needs no certificate. Reload or restart the client
+after you switch a port on. Connections that are already open stay direct.
+
+Any App and executable rules work on a watched port. For HTTPS, select the TLS
+row, choose **Inspect HTTPS…** and approve the exact host, such as
+`localhost`. The client must trust Mitten’s CA, and Mitten must trust the
+server’s certificate.
+
+You can watch up to 32 ports. Mitten remembers them and watches them
+whenever All Apps capture is running. Switch a port off to close the
+connections Mitten routed for it. Clients then reconnect directly. Databases
+and other servers that don’t speak HTTP appear as raw connections, so Mitten
+leaves their usual ports out of the list. Requests between containers, and
+connections to this Mac’s network address, are not captured.
+
+The Mitten Network Extension must support watched ports. After an update,
+approve the new extension if macOS asks.
+
+## Localhost capture for one build
+
+To capture one signed development build and leave other clients of the port
+alone, approve the build instead.
+
 
 Start capture, then go to **Capture → HTTPS Certificate… → Choose Development
 App…**. Select the signed app and enter the service’s TCP port under

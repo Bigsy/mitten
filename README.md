@@ -23,13 +23,14 @@ Choose **Start with the sample** on first launch to see what changed. Open the p
 
 **Pick App** filters the view. All Apps capture still routes traffic from other apps on ports 80, 443, 8080 and 8443. **Pause** stops recording new requests but keeps routing traffic. To end routing, choose **Capture → Stop Capture**.
 
-For a local server or a private OrbStack Compose service, use a [Local Project Session](docs/local-project-session.md) to route one client instead.
+For a server on this Mac, choose **Capture → Watch Localhost Ports…** and [switch on its port](docs/development-mocks.md#watch-a-localhost-port). For a private OrbStack Compose service, use a [Local Project Session](docs/local-project-session.md) to route one client instead.
 
 ## Features
 
 This list describes the [current source build](#building-from-source). Check the [release notes](https://github.com/Bigsy/mitten/releases) for features in the latest download.
 
 - Choose **Mitten → Check for Updates…** or turn on **Automatically Check for Updates** for daily checks. You choose when to install and restart. See [how updates work](docs/updates.md).
+- [Watch a localhost port](docs/development-mocks.md#watch-a-localhost-port) to capture requests from any app to a server on this Mac. Clients need no proxy settings, and plain HTTP needs no certificate.
 - Use the disclosure arrows in the sidebar to expand or collapse **Pinned**, **Apps** and **Domains** independently. Pinned and Apps start open. Domains starts closed.
 - Test a Java request through a live Proxy Listener. In **Capture Setup → Client Setup**, choose **Java / Clojure**, enter an HTTPS origin and [copy the command](docs/proxy-listener.md#test-java) to run with JDK 21. Choose [Java Trust Store…](docs/proxy-listener.md#use-a-temporary-java-trust-store) to set up HTTPS trust for an existing test JVM.
 - Right-click a traffic heading and choose [**Add Custom Column…**](docs/inspector.md#custom-traffic-columns) to show up to eight named values from headers, query parameters or JSON paths. JSON columns require complete text up to 256 KiB per body.

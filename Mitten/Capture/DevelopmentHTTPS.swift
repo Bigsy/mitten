@@ -82,6 +82,8 @@ struct DevelopmentHTTPSGrants: Codable, Sendable {
     var services: [DevelopmentServiceGrant]? = nil
     var localhost: [DevelopmentLocalhostGrant]? = nil
     var inspection: HTTPSInspection? = nil
+    /// Localhost ports to capture for every client, in ascending order.
+    var watchedPorts: [UInt16]? = nil
 
     init(defaults: UserDefaults) {
         guard let data = defaults.data(forKey: Self.key), data.count <= EngineControl.commandLimit,
@@ -94,6 +96,8 @@ struct DevelopmentHTTPSGrants: Codable, Sendable {
         if let candidate = saved.inspection, (try? Self.inspectionPolicy(candidate).validate()) != nil {
             inspection = candidate
         }
+        let ports = Set(saved.watchedPorts ?? []).subtracting([0]).sorted()
+        watchedPorts = ports.isEmpty || ports.count > CapturePolicyDocument.watchedPortLimit ? nil : ports
         var localhostApps = Set<String>()
         let remote = Dictionary(uniqueKeysWithValues: apps.map { ($0.id, $0.evidence) })
         localhost = saved.localhost?.filter { grant in
@@ -124,6 +128,7 @@ struct DevelopmentHTTPSGrants: Codable, Sendable {
         guard apps.count <= CapturePolicyDocument.identityLimit,
               (localhost?.count ?? 0) <= CapturePolicyDocument.identityLimit,
               (services?.count ?? 0) <= CapturePolicyDocument.domainLimit,
+              (watchedPorts?.count ?? 0) <= CapturePolicyDocument.watchedPortLimit,
               data.count <= EngineControl.commandLimit else {
             throw ReplayProblem(message: "The saved development grants exceed the size limit.")
         }
@@ -149,6 +154,7 @@ struct DevelopmentHTTPSGrants: Codable, Sendable {
         policy.httpsServices = services
         policy.inspectionApps = inspection?.apps
         policy.httpsDomains = inspection?.domains ?? []
+        policy.watchedPorts = watchedPorts
         for grant in localhost ?? [] where available(grant.client) {
             policy.approveDevelopmentIdentity(grant.client.evidence)
             if policy.localhostPorts == nil { policy.localhostPorts = [:] }

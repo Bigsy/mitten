@@ -26,6 +26,8 @@ final class CaptureSession {
         }
     }
     private(set) var supportsScopedLocalhost = false
+    private(set) var supportsWatchedPorts = false
+    var watchedPortChanges: Set<UInt16> = []
     @ObservationIgnored var developmentAppChanges: Set<String> = [] {
         didSet { if developmentAppChanges != oldValue { invalidateRuleAccess() } }
     }
@@ -397,6 +399,7 @@ final class CaptureSession {
         issue = nil
         startupState = nil
         supportsScopedLocalhost = false
+        supportsWatchedPorts = false
         phase = .starting
         return current
     }
@@ -739,6 +742,11 @@ final class CaptureSession {
                 if !supportsScopedLocalhost, current.policy?.localhostPorts != nil {
                     current.policy?.localhostPorts = nil
                     policyError = Self.localhostUnsupported
+                }
+                supportsWatchedPorts = ready.watchedPorts == true
+                if !supportsWatchedPorts, current.policy?.watchedPorts != nil {
+                    current.policy?.watchedPorts = nil
+                    policyError = Self.watchedPortsUnsupported
                 }
                 confirmStartingPolicy(current)
                 if current.startedByCLI { cliAccess?.controlDidGoLive(current, in: self) }

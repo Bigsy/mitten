@@ -29,6 +29,7 @@ LIMITS = {
     "policyIdentities": ("POLICY_IDENTITIES", "Mitten/Capture/CapturePolicy.swift", "identityLimit"),
     "policyRoots": ("POLICY_ROOTS", "Mitten/Capture/CapturePolicy.swift", "rootLimit"),
     "policyDomains": ("POLICY_DOMAINS", "Mitten/Capture/CapturePolicy.swift", "domainLimit"),
+    "policyWatchedPorts": ("POLICY_WATCHED_PORTS", "Mitten/Capture/CapturePolicy.swift", "watchedPortLimit"),
     "routingBytes": ("ROUTING_LIMIT", "Mitten/Capture/CapturePolicy.swift", "routingLimit"),
 }
 

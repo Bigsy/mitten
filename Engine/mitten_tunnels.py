@@ -106,6 +106,9 @@ class TunnelRows:
             app = self.development_app(client)
             port = info.localhost_port
             if port is not None:
+                if self.watch_granted(info):
+                    # No verified app here either: only an exact host approval applies, as for a proxy client.
+                    return Basis("domain", key, None) if key in policy.https_domains else None
                 return Basis("localhost", app, (policy.apps[app], port)) if app and policy.localhost_https else None
             if app:
                 return Basis("app", app, policy.apps[app])

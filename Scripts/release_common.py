@@ -14,7 +14,7 @@ HOST = 'com.hedworth.Mitten'
 EXTENSION = HOST + '.NetworkExtension'
 EXTENSION_VERSION = '3.1'
 # Never reuse a provider build number when the provider changes.
-EXTENSION_BUILD = 14
+EXTENSION_BUILD = 15
 EXTENSION_DISPLAY_NAME = 'Mitten Network Extension'
 APP_PROXY_CLASS = EXTENSION.replace('.', '_') + '.TransparentProxyProvider'
 DEVELOPER_ID_LEAF = 'certificate leaf[field.1.2.840.113635.100.6.1.13] exists'

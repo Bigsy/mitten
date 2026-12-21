@@ -8,6 +8,8 @@ extension CaptureSession {
         case revokeDevelopmentApp(String)
         case grantLocalhost(PolicyGrant, UInt16, https: Bool = false)
         case revokeLocalhost(String)
+        case watchPort(UInt16)
+        case stopWatchingPort(UInt16)
         case registerRuleIdentity(PolicyGrant)
         case grantDevelopmentService(DevelopmentServiceGrant)
         case revokeDevelopmentService(String)
@@ -39,6 +41,10 @@ extension CaptureSession {
             case .revokeLocalhost(let app):
                 policy.removeLocalhostPort(for: app)
                 if !policy.httpsApps.contains(app) { policy.apps.removeAll { $0.app == app } }
+            case .watchPort(let port):
+                policy.watchedPorts = CapturePolicyDocument.setting(port, watched: true, in: policy.watchedPorts)
+            case .stopWatchingPort(let port):
+                policy.watchedPorts = CapturePolicyDocument.setting(port, watched: false, in: policy.watchedPorts)
             case .registerRuleIdentity(let grant):
                 if !policy.apps.contains(where: { $0.app == grant.app }) { policy.apps.append(grant) }
             case .grantDevelopmentService(let service):

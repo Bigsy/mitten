@@ -8,6 +8,7 @@
     "policyIdentities": 256,
     "policyRoots": 64,
     "policyDomains": 512,
+    "policyWatchedPorts": 32,
     "routingBytes": 65536
   }
 }

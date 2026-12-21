@@ -242,6 +242,20 @@ enum EmbeddedRedirector {
         guard var document = try JSONSerialization.jsonObject(with: Data(routing.utf8)) as? [String: Any] else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
+        if document["v"] as? Int == 4 {
+            // Watched ports: an older provider gets the same routes without them, and never names the capability.
+            guard Set(document.keys) == ["v", "revision", "system", "grants", "localhost", "watchedPorts"],
+                  let grants = document["grants"] as? [Any], let localhost = document["localhost"] as? [Any] else {
+                throw CocoaError(.validationMissingMandatoryProperty)
+            }
+            document["watchedPorts"] = nil
+            document["v"] = !grants.isEmpty ? 3 : localhost.isEmpty ? 1 : 2
+            if grants.isEmpty && localhost.isEmpty { document["localhost"] = nil }
+            let unwatched = try JSONSerialization.data(withJSONObject: document)
+            var options = try routingOptions(String(decoding: unwatched, as: UTF8.self))
+            options["mittenWatchedRouting"] = routing as NSString
+            return options
+        }
         guard document["v"] as? Int == 2 else { return ["mittenRouting": routing as NSString] }
         guard Set(document.keys) == ["v", "revision", "system", "grants", "localhost"],
               (document["grants"] as? [Any])?.isEmpty == true else {
@@ -413,6 +427,8 @@ func startProxy(engine: pid_t, rules: String, routing: String, session: String, 
     options["mittenScope"] = "all" as NSString
     options["mittenHost"] = "\(ui.id):\(ui.pidVersion)" as NSString
     options["mittenBundle"] = bundle as NSString
+    // The provider names watched ports to the engine only when asked, so an older engine never meets the line.
+    options["mittenWatchedPorts"] = "1" as NSString
     if managedOnly { options["mittenEnginePID"] = String(engine) as NSString }
     options.merge(try EmbeddedRedirector.routingOptions(routing)) { _, route in route }
     try manager.connection.startVPNTunnel(options: options)

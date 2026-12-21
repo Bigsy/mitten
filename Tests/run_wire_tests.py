@@ -22,6 +22,7 @@ TESTS = (
     ("tunnel_origin.py", "domain", "quiesce"),
     ("tunnel_origin.py", "idle"),
     ("loopback_origin.py",),
+    ("watched_port_origin.py",),
     ("listener_origin.py",),
     ("body_cleanup.py",),
     ("network_simulation_origin.py",),

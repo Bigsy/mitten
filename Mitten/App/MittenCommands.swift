@@ -142,6 +142,8 @@ struct MittenCommands: Commands {
                 .disabled(capture.listener == nil)
                 if let problem = capture.listenerIssue { Text(problem) }
             }
+            Button("Watch Localhost Ports…") { command?(.watchPorts) }
+                .disabled(captureCommandsAvailable != true || !capture.capturesApps)
             Button(capture.currentPolicy?.paused == true ? "Resume Capture" : "Pause Capture") {
                 command?(.pause)
             }
@@ -198,7 +200,7 @@ struct MittenCommands: Commands {
 
 enum TrafficCommand {
     case newRequest, openCapture, saveCapture, exportHAR(HARScope), filter, pause, grow, shrink
-    case cliAccess, certificate, publicCertificate, sidebar, focusSidebar, apps, pin, localProject, toggleCapture
+    case cliAccess, certificate, publicCertificate, sidebar, focusSidebar, apps, pin, localProject, watchPorts, toggleCapture
     case responseBaseline(ResponseBaselineAction), headerColumn
     case createRedactedReport(RedactedReport.Scope), openRedactedReport
 }

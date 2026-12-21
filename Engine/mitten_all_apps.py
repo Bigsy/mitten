@@ -78,6 +78,7 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         # The routing part the extension last acknowledged, and whether a setPolicy is outstanding.
         self.acknowledged_routing = None
         self.scoped_localhost = False
+        self.watches_ports = False
         self.policy_busy = False
         self.install_task = None
         self.installing_policy = None
@@ -376,6 +377,8 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             raise CommandError("invalidPolicy")
         if policy.localhost_ports and not self.scoped_localhost:
             raise CommandError("localhostUnsupported")
+        if policy.watched_ports and not self.watches_ports:
+            raise CommandError("watchedPortsUnsupported")
         if self.listener_only or policy.routing_part() == self.acknowledged_routing:
             self.acknowledged_routing = policy.routing_part()
             self.commit_policy(policy)
@@ -421,6 +424,7 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         self.answer(ident)
 
     def commit_policy(self, policy):
+        unwatched = self.policy.watched_ports - policy.watched_ports if self.policy is not None else frozenset()
         self.policy = policy
         self.cancel_revoked_mock_delays(policy)
         self.cancel_revoked_breakpoints(policy)
@@ -446,6 +450,20 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         for client_id, basis in list(self.intercepted.items()):
             if not self.still_granted(basis):
                 self.close_client(client_id)
+        # The same goes for connections that only a watched port routed here; clients reconnect directly.
+        for client_id, info in list(self.clients.items()):
+            if self.watch_routed(info) and info.localhost_port in unwatched:
+                self.close_client(client_id)
+
+    @staticmethod
+    def watch_routed(info):
+        """Whether only a watched port can have routed this connection: the extension stamps any other
+        loopback connection it routes with the grant that allowed it."""
+        return info is not None and info.localhost_port is not None and not info.origin.get("grant")
+
+    def watch_granted(self, info, policy=None):
+        policy = policy if policy is not None else self.policy
+        return policy is not None and self.watch_routed(info) and info.localhost_port in policy.watched_ports
 
     def still_granted(self, basis, policy=None):
         policy = policy if policy is not None else self.policy
@@ -636,35 +654,43 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             self.abort_start("versionMismatch")
             return
         try:
-            self.scoped_localhost = bool(await asyncio.wait_for(self.wait_for_rules(), timeout=5))
+            capabilities = await asyncio.wait_for(self.wait_for_rules(), timeout=5) or 0
         except (TimeoutError, OSError, ValueError):
             self.abort_start("rulesUnavailable")
             return
+        self.scoped_localhost, self.watches_ports = capabilities >= 1, capabilities >= 2
         if not self.scoped_localhost:
             self.policy.localhost_ports = {}
+        if not self.watches_ports:
+            self.policy.watched_ports = frozenset()
         self.acknowledged_routing = self.policy.routing_part()
         redirector = self.redirector()
         if redirector is not None:
             self.provider_task = self.loop.create_task(self.read_provider(redirector))
-        self.send_ready(**({"scopedLocalhost": True} if self.scoped_localhost else {}))
+        self.send_ready(**({"scopedLocalhost": True} if self.scoped_localhost else {}),
+                        **({"watchedPorts": True} if self.watches_ports else {}))
 
     async def wait_for_rules(self):
+        """Wait for the extension to install revision 1. Returns how many capabilities it names: scoped
+        localhost, then watched ports."""
         peer, _ = await self.loop.sock_accept(self.rules_socket)
         expected = (self.session + "\n").encode("ascii")
         scoped = expected + b"scoped-localhost\n"
+        accepted = (expected, scoped, scoped + b"watched-ports\n")
+        limit = len(accepted[-1])
         with peer:
             # Another process of this user could connect first; only the root provider may acknowledge.
             if self.rules_peer_uid(peer) != 0:
                 raise ValueError("Unexpected redirector acknowledgement peer")
             message = bytearray()
-            while len(message) <= len(scoped):
-                chunk = await self.loop.sock_recv(peer, len(scoped) + 1 - len(message))
+            while len(message) <= limit:
+                chunk = await self.loop.sock_recv(peer, limit + 1 - len(message))
                 if not chunk:
                     break
                 message.extend(chunk)
-            if message != expected and message != scoped:
+            if message not in accepted:
                 raise ValueError("Incorrect redirector acknowledgement")
-            return message == scoped
+            return accepted.index(message)
 
     def connection_fields(self, client, server):
         """origin, destination and upstream for an event: who made the connection, where it was going,
