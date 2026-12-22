@@ -104,7 +104,9 @@ enum ClientSetup {
         } else if origin.ordinaryWebRoute {
             route = "Try the current All Apps route first. An existing tunnel confirms routing for that connection."
         } else {
-            route = "All Apps normally skips loopback and nonstandard ports. Check coverage before adding a proxy."
+            route = ["localhost", "127.0.0.1", "[::1]"].contains(origin.host) || origin.host.hasSuffix(".localhost")
+                ? "All Apps skips localhost until you watch the port. Choose Capture → Watch Localhost Ports… before adding a proxy."
+                : "All Apps normally skips nonstandard ports. Check coverage before adding a proxy."
         }
 
         let approval: String

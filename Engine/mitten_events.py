@@ -30,7 +30,7 @@ from mitten_common import (BODY_LIMIT, COMMAND_LIMIT, DEFAULT_WEB_PORT, FRAME_LI
                            peer_uid, process_signature_calls, running_code_hash, system_process)
 from mitten_loopback import DIAL_LIMIT, DialingAsyncio, LoopbackFallback, UpstreamReader
 from mitten_bodies import body, coding_list, decode_prefix, decode_whole
-from mitten_policy import (CLASSIFY_BYTES, POLICY_DOMAINS, POLICY_IDENTITIES, POLICY_ROOTS, ROUTING_LIMIT, Classifier,
+from mitten_policy import (CLASSIFY_BYTES, POLICY_DOMAINS, POLICY_IDENTITIES, POLICY_ROOTS, POLICY_WATCHED_PORTS, ROUTING_LIMIT, Classifier,
                            Policy, PolicyError, routing_actions)
 from mitten_spool import (CHUNK_SIZE, FILE_LIMIT, HEADER_SIZE, NO_ENCODING, OWNER_LOCK, SPOOL_VERSION, TAG_SIZE,
                           WRITE_BUFFERS, WRITE_FAILURE_PAUSE, Spool, body_chunks, body_cipher, body_file, body_header,

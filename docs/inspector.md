@@ -12,6 +12,8 @@ The sample contains two orders. Try these searches one at a time.
 | `status:4xx body:"must be positive"` | The rejected order |
 | `status:201` | The successful replay |
 
+Use `port:3000` to show requests to one destination port, such as a [watched localhost port](development-mocks.md#watch-a-localhost-port).
+
 Combine terms to narrow the results. `header:` searches header names and values on both sides of an exchange. `body:` searches retained text previews, so it can miss a match further into a large body. For example, use `header:x-request-id` to find exchanges with a request ID.
 
 Choose **Saved Filters → Save Current Filter…** to reuse a query. The same menu lets you import and export filters as plain JSON. Review the file for sensitive search terms before sharing it.

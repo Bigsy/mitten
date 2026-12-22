@@ -441,7 +441,7 @@ extension CaptureSession {
     /// Applies a revocation the settings already hold. An All Apps startup may already have read the saved
     /// grant but cannot accept an update yet, so it stops. A recovery run starts from its own seed and takes
     /// the queued change once ready; a local project run never reads the grants.
-    private func applySavedRevocation(_ intent: PolicyIntent) async throws {
+    func applySavedRevocation(_ intent: PolicyIntent) async throws {
         if phase == .starting, let starting = run, starting.project == nil, !starting.recoveringPolicy {
             stop()
             return

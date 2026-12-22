@@ -115,6 +115,7 @@ final class EngineControlTests: XCTestCase {
             "policyIdentities": CapturePolicyDocument.identityLimit,
             "policyRoots": CapturePolicyDocument.rootLimit,
             "policyDomains": CapturePolicyDocument.domainLimit,
+            "policyWatchedPorts": CapturePolicyDocument.watchedPortLimit,
             "routingBytes": CapturePolicyDocument.routingLimit,
         ]
         XCTAssertEqual(try XCTUnwrap(vectors("limits.json")["limits"] as? [String: Int]), app)

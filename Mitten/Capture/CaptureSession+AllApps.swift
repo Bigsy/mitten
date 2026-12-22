@@ -314,6 +314,11 @@ extension CaptureSession {
                 listenerIssue = "Choose a port from 1024 to 65535."
                 return false
             }
+            // Clients of the listener would be captured on their way to it, and then again inside it.
+            guard !savedWatchedPorts.contains(where: { Int($0) == port }) else {
+                listenerIssue = "Port \(port) is a watched localhost port. Choose another proxy listener port."
+                return false
+            }
             if let listener {
                 if listener.port == port && listener.requiresPassword == requirePassword { return true }
                 listenerIssue = "Stop the proxy listener before changing its settings."

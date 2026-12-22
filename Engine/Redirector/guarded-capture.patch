@@ -325,10 +325,10 @@ index 7af51a0..ae1956f 100644
  }
 diff --git a/mitmproxy-macos/redirector/network-extension-tests/CapturePolicyTests.swift b/mitmproxy-macos/redirector/network-extension-tests/CapturePolicyTests.swift
 new file mode 100644
-index 0000000..e211e0e
+index 0000000..a30b682
 --- /dev/null
 +++ b/mitmproxy-macos/redirector/network-extension-tests/CapturePolicyTests.swift
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,507 @@
 +import Foundation
 +
 +// Mitten: tests of the guarded extension's pure policy types. The builder compiles this file with
@@ -374,6 +374,7 @@ index 0000000..e211e0e
 +        routing()
 +        loopback()
 +        try scopedLocalhost()
++        try watchedPorts()
 +        breakerAndOutcomes()
 +        leaseLatch()
 +        claimLifecycle()
@@ -541,6 +542,81 @@ index 0000000..e211e0e
 +        check(lease.apply(.revision(revoked)) == .acknowledge(revision: 3, quiesced: false), "scope revoked")
 +        check(lease.table?.localhost.isEmpty == true, "revoked scope is absent")
 +        check(lease.apply(.quiesce) == .acknowledge(revision: 3, quiesced: true) && !lease.routing, "Stop latches")
++    }
++
++    static func watchedPorts() throws {
++        let baseline: [String: Any] = ["v": 1, "revision": 1, "system": false, "grants": []]
++        var watching = baseline
++        watching["v"] = 4
++        watching["localhost"] = []
++        watching["watchedPorts"] = [3000, 5173]
++        let table = try RoutingTable.parse(json(watching))
++        check(table.watchedPorts == [3000, 5173], "watched ports")
++        var state = AllAppsRouting(bundle: "/Applications/Mitten.app", table: table)
++        var signed = 0
++        let matcher = GrantMatcher(bundleIdentifier: { _ in nil }, signing: { signed += 1; return .unsigned })
++        func decide(_ host: String, _ port: UInt16, _ path: String?, _ transport: FlowFacts.Transport = .tcp) -> RouteDecision {
++            state.decide(FlowFacts(transport: transport, host: host, port: port, path: path), matcher: matcher)
++        }
++        let webKit = "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
++        for host in ["127.0.0.1", "::1"] {
++            for path in ["/usr/bin/curl", "/opt/homebrew/bin/node", "/Applications/Other.app/Contents/MacOS/Other", webKit] {
++                check(decide(host, 3000, path) == .engine(grant: nil), "watched port for \(path)")
++                check(decide(host, 5173, path) == .engine(grant: nil), "second watched port for \(path)")
++                check(decide(host, 3001, path) == .direct, "unwatched port for \(path)")
++            }
++            check(decide(host, 3000, "/Applications/Mitten.app/Contents/Helpers/mitmproxy.app/Contents/MacOS/mitmdump") == .direct,
++                  "the engine's own connection to a watched port is never routed back")
++            check(decide(host, 3000, "/Applications/Mitten.app/Contents/MacOS/Mitten") == .direct, "Mitten")
++            check(decide(host, 3000, nil) == .direct, "unverified identity")
++            check(decide(host, 3000, "/usr/bin/curl", .udp) == .direct, "UDP")
++        }
++        check(signed == 0, "a watched port needs no signature")
++        check(decide("192.0.2.1", 3000, "/usr/bin/curl") == .direct, "the port on another host")
++        check(decide("192.0.2.1", 443, webKit) == .direct, "a watched port leaves system processes excluded elsewhere")
++        check(decide("192.0.2.1", 443, "/usr/bin/curl") == .engine(grant: nil), "remote web ports are unchanged")
++
++        // An approved build keeps its own grant on a port that is also watched.
++        let path = "/private/tmp/Parcel.app/Contents/MacOS/Parcel"
++        let hash = Data(repeating: 0x7f, count: 20)
++        var combined = watching
++        combined["localhost"] = [["app": "bundle:com.example.Parcel", "path": path, "team": "ABCDE12345",
++                                  "cdHash": String(repeating: "7f", count: 20), "port": 3000]]
++        combined["grants"] = [["app": "path:/opt/bin/tool", "executable": "/opt/bin/tool", "binding": "unsigned"]]
++        let both = try RoutingTable.parse(json(combined))
++        state.table = both
++        let team = GrantMatcher(bundleIdentifier: { _ in nil }, signing: { .team("ABCDE12345") })
++        check(state.decide(FlowFacts(transport: .tcp, host: "::1", port: 3000, path: path, codeHash: hash), matcher: team)
++              == .engine(grant: both.localhost[path]?.grant), "the approved build keeps its grant")
++        check(state.decide(FlowFacts(transport: .tcp, host: "::1", port: 3000, path: path, codeHash: Data()), matcher: team)
++              == .engine(grant: nil), "another build is any client")
++        check(decide("127.0.0.1", 9000, "/opt/bin/tool") == .direct, "a remote grant does not route other loopback ports")
++
++        for (name, ports) in [("empty", []), ("zero", [0]), ("too large", [65536]), ("fraction", [3000.5]), ("boolean", [true]),
++                              ("text", ["3000"]), ("duplicate", [3000, 3000]),
++                              ("too many", Array(1...(mittenWatchedPortLimit + 1)))] as [(String, [Any])] {
++            check((try? RoutingTable.parse(json(watching.merging(["watchedPorts": ports]) { _, new in new }))) == nil,
++                  "refused watched ports: \(name)")
++        }
++        for version in [1, 2, 3] {
++            check((try? RoutingTable.parse(json(watching.merging(["v": version]) { _, new in new }))) == nil,
++                  "watched ports need version 4, not \(version)")
++        }
++        for key in ["localhost", "watchedPorts"] {
++            var incomplete = watching
++            incomplete[key] = nil
++            check((try? RoutingTable.parse(json(incomplete))) == nil, "version 4 without \(key)")
++        }
++
++        var lease = LeaseState(allApps: true, table: try RoutingTable.parse(json(baseline)))
++        let next = watching.merging(["revision": 2]) { _, new in new }
++        let encoded = String(decoding: json(next), as: UTF8.self).addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
++        let update = PolicyUpdate.parse(["!812", "mitten:rev=2", "mitten:routing=" + encoded], engine: 812)
++        check(lease.apply(update) == .acknowledge(revision: 2, quiesced: false), "a port watched while live")
++        check(lease.table?.watchedPorts == [3000, 5173], "and installed")
++        let unwatched = try RoutingTable.parse(json(baseline.merging(["revision": 3]) { _, new in new }))
++        check(lease.apply(.revision(unwatched)) == .acknowledge(revision: 3, quiesced: false), "no longer watched")
++        check(lease.table?.watchedPorts.isEmpty == true, "and removed")
 +    }
 +
 +    static func updates() {
@@ -799,10 +875,10 @@ index 0000000..bcb5d66
 +}
 diff --git a/mitmproxy-macos/redirector/network-extension/CapturePolicy.swift b/mitmproxy-macos/redirector/network-extension/CapturePolicy.swift
 new file mode 100644
-index 0000000..305c5c2
+index 0000000..faaa9e5
 --- /dev/null
 +++ b/mitmproxy-macos/redirector/network-extension/CapturePolicy.swift
-@@ -0,0 +1,523 @@
+@@ -0,0 +1,540 @@
 +import Foundation
 +
 +// Mitten capture policy for the guarded extension: pure types, tested by CapturePolicyTests.swift.
@@ -815,6 +891,7 @@ index 0000000..305c5c2
 +let mittenRoutingLimit = 64 * 1024
 +let mittenGrantLimit = 256
 +let mittenRootLimit = 64
++let mittenWatchedPortLimit = 32
 +
 +/// Managed All Apps starts get a PID from the authenticated host launcher for this tunnel only.
 +/// Ordinary starts still take the engine endpoint from the existing proxy configuration.
@@ -908,6 +985,8 @@ index 0000000..305c5c2
 +    /// Whether Apple system processes are routed (Show System Processes).
 +    let system: Bool
 +    var localhost: [String: LocalhostRoute] = [:]
++    /// Loopback TCP ports routed for every client, whatever its identity.
++    var watchedPorts: Set<UInt16> = []
 +    var remoteInspection = false
 +
 +    enum Problem: Error, Equatable { case tooLarge, invalid }
@@ -934,12 +1013,22 @@ index 0000000..305c5c2
 +        let base: Set<String> = ["v", "revision", "system", "grants"]
 +        var table = RoutingTable(revision: revisionNumber.uint64Value, grants: grants, system: system.boolValue)
 +        if version == 1, Set(object.keys) == base { return table }
-+        guard Set(object.keys) == base.union(["localhost"]),
++        let watching = version == 4
++        guard Set(object.keys) == base.union(watching ? ["localhost", "watchedPorts"] : ["localhost"]),
 +              let routes = object["localhost"] as? [[String: Any]], routes.count <= mittenGrantLimit,
-+              (version == 2 && grants.isEmpty && !routes.isEmpty) || (version == 3 && !grants.isEmpty) else {
++              watching || (version == 2 && grants.isEmpty && !routes.isEmpty) || (version == 3 && !grants.isEmpty) else {
 +            throw Problem.invalid
 +        }
-+        table.remoteInspection = version == 3
++        table.remoteInspection = version == 3 || watching
++        if watching {
++            guard let ports = object["watchedPorts"] as? [Any], !ports.isEmpty, ports.count <= mittenWatchedPortLimit else {
++                throw Problem.invalid
++            }
++            for entry in ports {
++                guard let number = entry as? NSNumber, isInteger(number), let port = number as? UInt16, port > 0,
++                      table.watchedPorts.insert(port).inserted else { throw Problem.invalid }
++            }
++        }
 +        seen.removeAll()
 +        for route in routes {
 +            guard let path = route["path"] as? String, let local = localhostRoute(route, path: path),
@@ -1236,12 +1325,16 @@ index 0000000..305c5c2
 +    func decide(_ flow: FlowFacts, matcher: GrantMatcher) -> RouteDecision {
 +        // An identity that could not be verified is never routed, so it can never be decrypted.
 +        guard let path = flow.path, !excluded(path: path) else { return .direct }
-+        if !table.system && SystemProcesses.contains(path) { return .direct }
-+        if flow.transport == .tcp, flow.host == "127.0.0.1" || flow.host == "::1",
-+           let route = table.localhost[path], route.port == flow.port, route.codeHash == flow.codeHash,
-+           matcher.signing().satisfies(route.grant.binding) {
-+            return .engine(grant: route.grant)
++        if flow.transport == .tcp, flow.host == "127.0.0.1" || flow.host == "::1" {
++            if let route = table.localhost[path], route.port == flow.port, route.codeHash == flow.codeHash,
++               matcher.signing().satisfies(route.grant.binding) {
++                return .engine(grant: route.grant)
++            }
++            // A watched port is chosen for every client. Decide it before the system process check:
++            // Safari's connections are made by WebKit's networking process.
++            if table.watchedPorts.contains(flow.port) { return .engine(grant: nil) }
 +        }
++        if !table.system && SystemProcesses.contains(path) { return .direct }
 +        let grant = matcher.match(path: path, grants: table.grants)
 +        switch flow.transport {
 +        case .udp:
@@ -1702,10 +1795,10 @@ index 0000000..8d855a9
 +    }
 +}
 diff --git a/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift b/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift
-index 2718d22..46b5fb9 100644
+index 2718d22..69da3fa 100644
 --- a/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift
 +++ b/mitmproxy-macos/redirector/network-extension/TransparentProxyProvider.swift
-@@ -8,54 +8,143 @@ enum TransparentProxyError: Error {
+@@ -8,54 +8,147 @@ enum TransparentProxyError: Error {
      case noRemoteEndpoint
      case noLocalEndpoint
      case unexpectedFlow
@@ -1758,6 +1851,9 @@ index 2718d22..46b5fb9 100644
 +    let uid: uid_t
 +    let scope: Scope
 +    let expectedActions: [String]
++    /// What this provider supports, for the engine. Watched ports are named only to an app that asked: an
++    /// earlier engine accepts no line it does not know.
++    let capabilities: String
 +
 +    init(enginePath: String?, options: [String: Any]?) throws {
 +        guard let options, let endpoint = CaptureEngineEndpoint(configuredPath: enginePath, options: options),
@@ -1774,6 +1870,7 @@ index 2718d22..46b5fb9 100644
 +        self.rulesPath = rules
 +        self.session = session
 +        self.uid = uid
++        capabilities = "scoped-localhost\n" + (options["mittenWatchedPorts"] as? String == "1" ? "watched-ports\n" : "")
 +        if options["mittenScope"] as? String == "all" {
 +            // All Apps: no process list. The first selector excludes only the engine.
 +            guard (options["mittenMembers"] as? String ?? "").isEmpty,
@@ -1782,7 +1879,7 @@ index 2718d22..46b5fb9 100644
 +                  let hostVersion = Int32(host[1]),
 +                  let bundle = options["mittenBundle"] as? String, bundle.hasSuffix(".app"),
 +                  let canonical = canonicalPath(bundle), canonical.hasSuffix(".app"),
-+                  let routing = (options["mittenScopedRouting"] ?? options["mittenRouting"]) as? String,
++                  let routing = (options["mittenWatchedRouting"] ?? options["mittenScopedRouting"] ?? options["mittenRouting"]) as? String,
 +                  let table = try? RoutingTable.parse(Data(routing.utf8)) else {
 +                throw TransparentProxyError.missingCapturePolicy
 +            }
@@ -1885,7 +1982,7 @@ index 2718d22..46b5fb9 100644
          let proxySettings = NETransparentProxyNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
          proxySettings.includedNetworkRules = [
              NENetworkRule(
-@@ -70,117 +159,391 @@ class TransparentProxyProvider: NETransparentProxyProvider {
+@@ -70,117 +163,392 @@ class TransparentProxyProvider: NETransparentProxyProvider {
              )
          ]
  
@@ -1925,7 +2022,7 @@ index 2718d22..46b5fb9 100644
 +            }
 +        }
 +        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-+            acknowledgement.send(content: Data((policy.session + "\nscoped-localhost\n").utf8), completion: .contentProcessed { error in
++            acknowledgement.send(content: Data((policy.session + "\n" + policy.capabilities).utf8), completion: .contentProcessed { error in
 +                if let error {
 +                    continuation.resume(throwing: error)
 +                } else {
@@ -2348,6 +2445,7 @@ index 2718d22..46b5fb9 100644
 +        uid = policy.uid
 +        self.scope = scope
 +        expectedActions = policy.expectedActions
++        capabilities = policy.capabilities
 +    }
 +}
 +

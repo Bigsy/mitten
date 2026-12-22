@@ -23,6 +23,7 @@ struct CapturePolicyDocument: Codable, Equatable, Sendable {
     static let identityLimit = 256
     static let rootLimit = 64
     static let domainLimit = 512
+    static let watchedPortLimit = 32
     static let routingLimit = 64 * 1024
 
     var revision: Int
@@ -39,6 +40,8 @@ struct CapturePolicyDocument: Codable, Equatable, Sendable {
     var localhostPorts: [String: UInt16]? = nil
     /// Engine only, while the capture CA is trusted.
     var localhostHTTPS: Bool? = nil
+    /// Localhost TCP ports captured for every client, in ascending order.
+    var watchedPorts: [UInt16]? = nil
 
     var localhostRoutes: [LocalhostRoute] {
         apps.compactMap { entry in
@@ -81,6 +84,13 @@ struct CapturePolicyDocument: Codable, Equatable, Sendable {
     mutating func removeLocalhostPort(for app: String) {
         localhostPorts?[app] = nil
         if localhostPorts?.isEmpty == true { localhostPorts = nil }
+    }
+
+    /// Watches a port or stops watching it, keeping the order. No ports leaves nil, as before any was watched.
+    static func setting(_ port: UInt16, watched: Bool, in ports: [UInt16]?) -> [UInt16]? {
+        var ports = Set(ports ?? [])
+        if watched { ports.insert(port) } else { ports.remove(port) }
+        return ports.isEmpty ? nil : ports.sorted()
     }
 
     func mockGrant(for app: String, localhostPort: UInt16?) -> PolicyGrant? {
@@ -139,6 +149,12 @@ struct CapturePolicyDocument: Codable, Equatable, Sendable {
         if localhostHTTPS != nil, development != true {
             throw Problem(message: "Localhost HTTPS requires a development capture policy.")
         }
+        if let watchedPorts {
+            guard development == true, !watchedPorts.isEmpty, watchedPorts.count <= Self.watchedPortLimit,
+                  watchedPorts[0] > 0, zip(watchedPorts, watchedPorts.dropFirst()).allSatisfy({ $0 < $1 }) else {
+                throw Problem(message: "Watch up to \(Self.watchedPortLimit) different localhost ports.")
+            }
+        }
         if let httpsServices {
             guard development == true, httpsServices.count <= Self.domainLimit,
                   Set(httpsServices.map(\.domain)).count == httpsServices.count,
@@ -159,15 +175,16 @@ struct CapturePolicyDocument: Codable, Equatable, Sendable {
             let system: Bool
             let grants: [PolicyGrant]
             let localhost: [LocalhostRoute]?
+            let watchedPorts: [UInt16]?
         }
         let granted = development == true ? inspectionApps ?? [] : httpsApps.compactMap { app in apps.first { $0.app == app } }
         let localhost = localhostRoutes
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let inspection = development == true && !granted.isEmpty
-        let version = inspection ? 3 : (localhost.isEmpty ? 1 : 2)
-        return try encoder.encode(Routing(v: version, revision: revision, system: system,
-                                          grants: granted, localhost: version == 1 ? nil : localhost))
+        let version = watchedPorts != nil ? 4 : inspection ? 3 : (localhost.isEmpty ? 1 : 2)
+        return try encoder.encode(Routing(v: version, revision: revision, system: system, grants: granted,
+                                          localhost: version == 1 ? nil : localhost, watchedPorts: watchedPorts))
     }
 
     func encoded() throws -> Data {

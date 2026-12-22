@@ -356,6 +356,7 @@ private struct FilterSyntaxHelp: View {
     private static let fields: [(name: String, detail: String)] = [
         ("app:", "The originating app or process, matching part of its name. app:Mitten matches composed requests and their replays."),
         ("host:", "Part of a host name. The port and path are not included."),
+        ("port:", "The exact destination port, such as 3000."),
         ("method:", "The full method, such as POST."),
         ("status:", "A three-digit code or class, such as 422 or 4xx."),
         ("protocol:", "HTTP, HTTPS or WebSocket. All clears this group."),
@@ -393,7 +394,7 @@ private struct FilterSyntaxHelp: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     SheetNote("Quote names with spaces. An open quote includes the remaining text.")
-                    SheetNote("Empty fields such as host: are ignored, and unknown fields are searched as text. Incomplete or invalid status values match no requests.")
+                    SheetNote("Empty fields such as host: are ignored, and unknown fields are searched as text. Incomplete or invalid status and port values match no requests.")
                     SheetNote("Headers and previews can be truncated. A body match can disappear when its preview changes or is released.")
                 }
             }

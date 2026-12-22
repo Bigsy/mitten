@@ -7,6 +7,10 @@ enum PreviewFixture {
     /// The verified executable of Parcel's rows. No bundle exists there, so they take its path identity.
     static let parcelPath = "/Applications/Parcel.app/Contents/MacOS/Parcel"
     static let session = "parcel-preview"
+    static let listeningPorts = [ListeningPort(port: 3000, process: "node", directory: "parcel-web"),
+                                 ListeningPort(port: 5173, process: "node", directory: "parcel-admin"),
+                                 ListeningPort(port: 8080, process: "java", directory: "parcel-orders"),
+                                 ListeningPort(port: 31015, process: "OrbStack")]
     static let request = #"{"quantity":0}"#
     static let response = #"{"error":"quantity must be positive"}"#
     static let baselinePreviewID = "parcel-baseline-422"

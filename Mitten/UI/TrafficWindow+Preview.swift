@@ -222,6 +222,7 @@ extension TrafficWindow {
             }
             if options.compose { sheets.present(.replay(ReplayDraft())) }
             if arguments.contains("--saved-rules") || groupPreviewRequested { sheets.present(.rules) }
+            if arguments.contains("--watch-ports") { sheets.present(.watchPorts) }
             if arguments.contains("--header-column-sheet") { sheets.present(.customColumn(headerPreference.columns.last)) }
             if arguments.contains("--certificate-setup") { sheets.present(.certificate(.setup)) }
             if arguments.contains("--public-certificate") { sheets.present(.certificate(.publicOnly)) }

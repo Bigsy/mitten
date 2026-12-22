@@ -275,7 +275,9 @@ class RuleHooks:
             selected = flow_metadata(pause.flow).get("mitten_breakpoint")
             if selected is not None:
                 rule, grant = selected
-                if rule.app is not None and not self.development_breakpoint_granted(policy, pause.flow, rule, grant):
+                info = self.client_info(pause.flow.client_conn.id)
+                if (rule.app is not None and not self.development_breakpoint_granted(policy, pause.flow, rule, grant)
+                        or rule.app is None and self.watch_routed(info) and not self.watch_granted(info, policy)):
                     self.release(pause.flow.id, "revoked", abort=True)
 
     def hold_snapshot(self, flow, phase, fields):
@@ -502,13 +504,16 @@ class RuleHooks:
 
     def simulation_system_granted(self, client, policy):
         path = self.client_info(client.id).verified_executable
-        return policy.system or path is None or not system_process(path)
+        return (policy.system or path is None or not system_process(path)
+                or self.watch_granted(self.client_info(client.id), policy))
 
     @staticmethod
     def simulation_route_granted(basis, policy):
         kind, identity, entry = basis
         if entry is None:
             return False
+        if kind == "watchedPort":
+            return identity in policy.watched_ports
         if kind == "inspectionApp":
             return policy.inspection_apps.get(identity) == entry
         return identity in policy.https_apps and policy.apps.get(identity) == entry
@@ -661,7 +666,7 @@ class RuleHooks:
         """Target evidence for a request All Apps already sees in the clear."""
         client, request = flow.client_conn, flow.request
         info = self.clients.get(client.id)
-        if (info is None or info.localhost_port is not None or self.capture_ending()
+        if (info is None or info.localhost_port is not None and not self.watch_granted(info) or self.capture_ending()
                 or not self.development_request_eligible(flow) or not HTTP_METHOD.fullmatch(request.data.method)
                 or not self.any_app_transport_granted(flow)):
             return None
@@ -894,7 +899,10 @@ class RuleHooks:
             kind, identity, entry = routing_basis
             if entry is None:
                 return False
-            if kind == "inspectionApp":
+            if kind == "watchedPort":
+                if identity not in policy.watched_ports:
+                    return False
+            elif kind == "inspectionApp":
                 if policy.inspection_apps.get(identity) != entry:
                     return False
             elif identity not in policy.https_apps or policy.apps.get(identity) != entry:
@@ -942,6 +950,8 @@ class RuleHooks:
 
     def web_rule_routing_basis(self, flow):
         info = self.client_info(flow.client_conn.id)
+        if self.watch_granted(info):
+            return "watchedPort", info.localhost_port, True
         if info.localhost_port is None and (identity := info.origin.get("grant")):
             # The provider can route nonstandard remote ports under a separate app
             # inspection grant. Check that stamped authorization even for plaintext,

@@ -76,8 +76,8 @@ itself.
 
 ## Local connections and custom engines
 
-Mitten sends localhost directly under the default policy. With an explicit
-app grant on macOS 26.5, a connection to a closed localhost TCP port may fail with
+Mitten sends localhost directly unless you [watch a port](development-mocks.md#watch-a-localhost-port)
+or approve a development build. For those connections on macOS 26.5, a connection to a closed localhost TCP port may fail with
 `ENETDOWN` (Network is down) while Mitten captures it, even when connecting
 directly to the same port returns `ECONNREFUSED` (Connection refused). Clients
 that retry only on `ECONNREFUSED` may skip the retry during capture.

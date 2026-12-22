@@ -42,6 +42,7 @@ extension TrafficWindow {
         case simulationRule(NetworkSimulationDraft)
         case rules
         case customColumn(TrafficCustomColumn?)
+        case watchPorts
         case cliAccess(CLIAccessSheet.Request)
         case redactedReport(RedactedReportSession)
 
@@ -57,6 +58,7 @@ extension TrafficWindow {
             case .simulationRule(let draft): "simulationRule:" + draft.id.uuidString
             case .rules: "rules"
             case .customColumn(let column): "column:" + (column?.id.uuidString ?? "add")
+            case .watchPorts: "watchPorts"
             case .cliAccess: "cliAccess"
             case .redactedReport(let session): "redactedReport:" + session.id.uuidString
             }
@@ -84,6 +86,7 @@ extension TrafficWindow {
         case file(String)
         case confirmOpen(FileOpen)
         case bodySaveFailed(String)
+        case watchPort(String)
         case report(String)
 
         var title: String {
@@ -93,13 +96,15 @@ extension TrafficWindow {
             case .file: "Capture File"
             case .confirmOpen: "Stop capture and open this file?"
             case .bodySaveFailed: "Could Not Save Body"
+            case .watchPort: "Could Not Change Watched Port"
             case .report: "Redacted Report"
             }
         }
 
         var message: String {
             switch self {
-            case .requestFailed(let message), .mockFailed(let message), .file(let message), .bodySaveFailed(let message), .report(let message): message
+            case .requestFailed(let message), .mockFailed(let message), .file(let message), .bodySaveFailed(let message),
+                 .watchPort(let message), .report(let message): message
             case .confirmOpen(let file): file.url.lastPathComponent
             }
         }

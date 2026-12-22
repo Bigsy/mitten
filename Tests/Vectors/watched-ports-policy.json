@@ -1,0 +1,73 @@
+{
+  "about": "A policy that watches localhost ports, the routing document the app and the engine each derive from it, and the documents an extension without watched ports gets instead. CaptureSession.PolicyIntent, Policy.routing and EmbeddedRedirector.routingOptions share it.",
+  "cases": [
+    {
+      "name": "ports alone",
+      "policy": {
+        "revision": 1, "development": true, "apps": [], "httpsApps": [], "httpsDomains": [],
+        "system": false, "paused": false, "watchedPorts": [3000, 5173]
+      },
+      "routing": {
+        "v": 4, "revision": 1, "system": false, "grants": [], "localhost": [], "watchedPorts": [3000, 5173]
+      },
+      "legacy": {
+        "mittenRouting": {"v": 1, "revision": 1, "system": false, "grants": []}
+      }
+    },
+    {
+      "name": "beside an approved localhost build",
+      "policy": {
+        "revision": 1, "development": true,
+        "apps": [
+          {
+            "app": "bundle:com.example.Parcel", "roots": ["/Applications/Parcel.app"], "binding": "ABCDE12345",
+            "developmentCode": {
+              "path": "/Applications/Parcel.app/Contents/MacOS/Parcel", "cdHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "httpsApps": [], "httpsDomains": [], "system": false, "paused": false,
+        "localhostPorts": {"bundle:com.example.Parcel": 31005}, "watchedPorts": [3000]
+      },
+      "routing": {
+        "v": 4, "revision": 1, "system": false, "grants": [], "watchedPorts": [3000],
+        "localhost": [
+          {
+            "app": "bundle:com.example.Parcel", "path": "/Applications/Parcel.app/Contents/MacOS/Parcel",
+            "team": "ABCDE12345", "cdHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "port": 31005
+          }
+        ]
+      },
+      "legacy": {
+        "mittenRouting": {"v": 1, "revision": 1, "system": false, "grants": []},
+        "mittenScopedRouting": {
+          "v": 2, "revision": 1, "system": false, "grants": [],
+          "localhost": [
+            {
+              "app": "bundle:com.example.Parcel", "path": "/Applications/Parcel.app/Contents/MacOS/Parcel",
+              "team": "ABCDE12345", "cdHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "port": 31005
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "beside an inspected app",
+      "policy": {
+        "revision": 1, "development": true, "apps": [], "httpsApps": [], "httpsDomains": ["localhost"],
+        "system": false, "paused": false, "watchedPorts": [3000],
+        "inspectionApps": [{"app": "path:/opt/bin/tool", "executable": "/opt/bin/tool", "binding": "unsigned"}]
+      },
+      "routing": {
+        "v": 4, "revision": 1, "system": false, "localhost": [], "watchedPorts": [3000],
+        "grants": [{"app": "path:/opt/bin/tool", "executable": "/opt/bin/tool", "binding": "unsigned"}]
+      },
+      "legacy": {
+        "mittenRouting": {
+          "v": 3, "revision": 1, "system": false, "localhost": [],
+          "grants": [{"app": "path:/opt/bin/tool", "executable": "/opt/bin/tool", "binding": "unsigned"}]
+        }
+      }
+    }
+  ]
+}

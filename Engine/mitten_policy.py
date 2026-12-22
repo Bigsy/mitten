@@ -16,6 +16,7 @@ CODE_HASH = re.compile(r"[0-9a-f]{40}")
 POLICY_IDENTITIES = 256
 POLICY_ROOTS = 64
 POLICY_DOMAINS = 512
+POLICY_WATCHED_PORTS = 32
 # The routing part of a policy, serialized, at every layer (app, helper, extension, engine).
 ROUTING_LIMIT = 64 * 1024
 # The classifier waits this long, or for this many bytes, for a complete ClientHello.
@@ -60,6 +61,8 @@ class Policy:
     localhost_ports: Optional[dict] = None
     localhost_https: bool = False
     inspection_apps: Optional[dict] = None
+    # Localhost ports captured for every client. The extension routes them without a grant.
+    watched_ports: frozenset = frozenset()
 
     def __post_init__(self):
         self.services = self.services or {}
@@ -75,7 +78,7 @@ class Policy:
         """Validate a policy document (a setPolicy command without v, id and type). PolicyError otherwise."""
         if (type(document) is not dict or not cls.FIELDS <= document.keys()
                 or document.keys() - cls.FIELDS - {"development", "httpsServices", "localhostPorts",
-                                                   "localhostHTTPS", "inspectionApps"}):
+                                                   "localhostHTTPS", "inspectionApps", "watchedPorts"}):
             raise PolicyError
         revision, entries = document["revision"], document["apps"]
         https_apps, https_domains = document["httpsApps"], document["httpsDomains"]
@@ -126,6 +129,10 @@ class Policy:
             if not code or entry["binding"] in ("unsigned", "apple") or code["path"] in paths or not valid_port(port):
                 raise PolicyError
             paths.add(code["path"])
+        watched = document.get("watchedPorts", [])
+        if (type(watched) is not list or len(watched) > POLICY_WATCHED_PORTS or watched and not development
+                or not all(valid_port(port) for port in watched) or len(set(watched)) != len(watched)):
+            raise PolicyError
         services = document.get("httpsServices", [])
         if type(services) is not list or len(services) > POLICY_DOMAINS or services and not development:
             raise PolicyError
@@ -140,7 +147,7 @@ class Policy:
                 raise PolicyError
             approved[host] = entry
         policy = cls(revision, apps, tuple(https_apps), frozenset(https_domains), system, paused, development, approved,
-                     ports, localhost_https, inspection_apps)
+                     ports, localhost_https, inspection_apps, frozenset(watched))
         try:
             routing_size = len(policy.routing())
         except UnicodeEncodeError:
@@ -190,12 +197,14 @@ class Policy:
         """The routing document the extension parses (its RoutingTable)."""
         document = {"v": 1, "revision": self.revision if revision is None else revision,
                     "system": self.system, "grants": self.grants()}
-        if self.inspection_apps or self.localhost_ports:
-            document["v"] = 3 if self.inspection_apps else 2
+        if self.inspection_apps or self.localhost_ports or self.watched_ports:
+            document["v"] = 4 if self.watched_ports else 3 if self.inspection_apps else 2
             document["localhost"] = [
                 {"app": app, "team": entry["binding"], "port": self.localhost_ports[app], **entry["developmentCode"]}
                 for app, entry in self.apps.items() if app in self.localhost_ports
             ]
+        if self.watched_ports:
+            document["watchedPorts"] = sorted(self.watched_ports)
         return json.dumps(document, sort_keys=True,
                           separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 

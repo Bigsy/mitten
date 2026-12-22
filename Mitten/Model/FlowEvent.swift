@@ -308,6 +308,8 @@ struct FlowEvent: Codable, Sendable {
     var spool: Int? = nil
     // `ready`: the provider confirmed it understands scoped localhost routes.
     var scopedLocalhost: Bool? = nil
+    // `ready`: the provider confirmed it can route watched localhost ports.
+    var watchedPorts: Bool? = nil
     // `ready`: explicit local project mode and its bound ingress port.
     var mode: String? = nil
     var listenerPort: UInt16? = nil

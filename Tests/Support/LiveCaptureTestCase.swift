@@ -8,13 +8,14 @@ class LiveCaptureTestCase: XCTestCase {
     func liveAllApps(policy: CapturePolicyDocument = .empty(), heartbeat: Bool = false,
                                  store: FlowStore? = nil, bodies: BodySpool? = nil,
                                  ruleStore: SavedRuleStore? = try? SavedRuleStore(),
-                                 defaults: UserDefaults = .standard, scopedLocalhost: Bool = false)
+                                 defaults: UserDefaults = .standard, scopedLocalhost: Bool = false,
+                                 watchedPorts: Bool = false)
         async throws -> (CaptureSession, FakeEngine, String, EventSocket) {
         let capture = CaptureSession(store: store, defaults: defaults, savedRuleStore: ruleStore)
         let socket = try EventSocket()
         let id = capture.startForTesting(.allApps(policy: policy, heartbeat: heartbeat), socket: socket, bodies: bodies)
         let engine = try FakeEngine(path: socket.path, receiveTimeout: 12)
-        engine.send(WireLine.ready(id, #","spool":2,"scopedLocalhost":\#(scopedLocalhost)"#))
+        engine.send(WireLine.ready(id, #","spool":2,"scopedLocalhost":\#(scopedLocalhost),"watchedPorts":\#(watchedPorts)"#))
         await eventually("capture to go live", timeout: .seconds(2)) { capture.phase == .live }
         return (capture, engine, id, socket)
     }

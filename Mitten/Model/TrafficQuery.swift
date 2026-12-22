@@ -5,6 +5,7 @@ struct TrafficQuery: Sendable {
     private enum Term: Hashable, Sendable {
         case text(String), app(String), host(String), method(String)
         case status(ClosedRange<Int>)
+        case port(Int)
         case invalid
     }
 
@@ -82,12 +83,13 @@ struct TrafficQuery: Sendable {
             let field = token.text[..<colon]
             let value = String(token.text[token.text.index(after: colon)...])
             // An empty known field is ignored while typing. Unknown prefixes remain text.
-            guard ["app", "host", "method", "status", "header", "body", "fullbody", "protocol", "type", "system"].contains(field)
+            guard ["app", "host", "port", "method", "status", "header", "body", "fullbody", "protocol", "type", "system"].contains(field)
             else { return .text(token.text) }
             guard !value.isEmpty else { return nil }
             switch field {
             case "app": return .app(value)
             case "host": return .host(value)
+            case "port": return Int(value).flatMap { (1...65535).contains($0) ? .port($0) : nil } ?? .invalid
             case "method": return .method(value)
             case "system":
                 guard value == "hide" else { return .text(token.text) }
@@ -222,6 +224,11 @@ struct TrafficQuery: Sendable {
                 // Accept both the wire spelling (punycode) and the readable Unicode hostname.
                 return [components.encodedHost, components.host].compactMap { $0 }
                     .contains { $0.range(of: value, options: .caseInsensitive) != nil }
+            case .port(let value):
+                if let port = flow.tunnel?.port { return port == value }
+                guard let url = flow.url, let components = URLComponents(string: url) else { return false }
+                let secure = ["https", "wss"].contains(components.scheme?.lowercased())
+                return (components.port ?? (secure ? 443 : 80)) == value
             case .method(let value):
                 return flow.method?.lowercased() == value
             case .status(let range):

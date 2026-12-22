@@ -482,7 +482,9 @@ struct TrafficWindow: View {
                                    disableInspection: { disableSidebarInspection($0) },
                                    inspectionDisabling: inspectionDisabling || !captureCommandStateAvailable,
                                    previewInspection: options.preview &&
-                                       PreviewFlags.launch.contains("--sidebar-https-preview"))
+                                       PreviewFlags.launch.contains("--sidebar-https-preview"),
+                                   watchPorts: offlineOnly ? nil : showWatchedPorts,
+                                   watchFailed: { alerts.present(.watchPort($0)) })
                         .frame(width: displayedSidebarWidth - Self.sidebarDividerWidth)
                     sidebarDivider
                 }
@@ -631,6 +633,12 @@ struct TrafficWindow: View {
             case .rewriteRule(let draft): RewriteRuleEditor(draft: draft, capture: capture, previewOnly: options.preview)
             case .simulationRule(let draft):
                 NetworkSimulationEditor(draft: draft, capture: capture, previewOnly: options.preview)
+            case .watchPorts:
+                #if DEBUG
+                WatchPortsSheet(capture: capture, fixture: options.preview ? PreviewFixture.listeningPorts : nil)
+                #else
+                WatchPortsSheet(capture: capture)
+                #endif
             case .rules:
                 let parentSize = launch.inspectorWindow?.contentLayoutRect.size ?? options.size
                 #if DEBUG
@@ -687,6 +695,7 @@ struct TrafficWindow: View {
                 showCertificate(.publicOnly)
             case .cliAccess: showCLIAccess()
             case .localProject: showProject()
+            case .watchPorts: showWatchedPorts()
             case .grow: resize(36)
             case .shrink: resize(-36)
             case .responseBaseline(let action):
@@ -710,7 +719,7 @@ struct TrafficWindow: View {
         ), presenting: alerts.current) { alert in
             switch alert {
             case .requestFailed, .mockFailed: Button("OK", role: .cancel) {}
-            case .file, .bodySaveFailed, .report: Button("OK") {}
+            case .file, .bodySaveFailed, .watchPort, .report: Button("OK") {}
             case .confirmOpen(let file):
                 Button("Cancel", role: .cancel) { file.answerConfirmation(open: false, perform: openFile) }
                 Button("Stop and Open") { file.answerConfirmation(open: true, perform: openFile) }
@@ -1003,8 +1012,19 @@ struct TrafficWindow: View {
         .background(Theme.inspector)
     }
 
+    private func showWatchedPorts() {
+        if transitionsAvailable, !offlineOnly { sheets.present(.watchPorts) }
+    }
+
+    private func watch(_ port: UInt16) {
+        Task {
+            do { try await capture.watchPort(port) } catch { alerts.present(.watchPort(error.localizedDescription)) }
+        }
+    }
+
     private var emptyState: some View {
         let idle = capture.phase == .idle && !store.hasRows && !store.hasFilter
+        let port = store.hasFilter && !offlineOnly ? LocalhostPort.named(in: store.filter) : nil
         let text = emptyText
         return VStack(spacing: 14) {
             VStack(spacing: 5) {
@@ -1017,6 +1037,12 @@ struct TrafficWindow: View {
                     .frame(maxWidth: 340)
             }
             HStack(spacing: 8) {
+                if let port, capture.canOfferWatch(port) {
+                    Button { watch(port) } label: { Label("Watch Port \(String(port))", systemImage: "eye") }
+                        .buttonStyle(FlatButtonStyle(kind: .primary, height: 28))
+                        .disabled(capture.watchedPortChanges.contains(port))
+                        .accessibilityIdentifier("watch-filtered-port")
+                }
                 if store.hasFilter {
                     Button { store.setFilter(""); filterFocusRequest += 1 } label: { Label("Clear Filter", systemImage: "xmark") }
                         .buttonStyle(FlatButtonStyle(height: 28))
@@ -1030,6 +1056,9 @@ struct TrafficWindow: View {
                     Button(action: newRequest) { Label("New Request", systemImage: "plus") }
                         .buttonStyle(FlatButtonStyle(height: 28))
                         .disabled(!canEditRequests)
+                } else if capture.phase == .live, capture.capturesApps, !offlineOnly, !store.hasRows {
+                    Button("Watch a Localhost Port…", action: showWatchedPorts)
+                        .buttonStyle(FlatButtonStyle(height: 28))
                 }
             }
         }
@@ -1046,6 +1075,10 @@ struct TrafficWindow: View {
         case _ where store.hasScope && store.scopedCount == 0: message = "No retained requests for \(store.scope.title)."
         case _ where store.query.searchesFullBodies && store.bodySearchCoverage != BodySearchCoverage():
             message = "No matches in the text searched. Some bodies couldn’t be searched in full."
+        case _ where !offlineOnly && LocalhostPort.named(in: store.filter).map(capture.isWatching) == true:
+            message = "Watching this port. Reload or restart the client, because connections that are already open aren’t captured."
+        case _ where !offlineOnly && LocalhostPort.named(in: store.filter).map(capture.canOfferWatch) == true:
+            message = "All Apps skips localhost. Watch this port to capture requests from any app to it."
         case _ where store.hasFilter: message = "No requests match this filter."
         case _ where paused: message = "Resume capture to add new requests."
         case .localProject(let project, _):

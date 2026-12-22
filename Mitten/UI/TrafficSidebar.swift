@@ -19,9 +19,13 @@ struct TrafficSidebar: View {
     var disableInspection: ((TrafficScope) -> Void)? = nil
     var inspectionDisabling = false
     var previewInspection = false
+    /// Opens the localhost ports sheet. Nil hides the section.
+    var watchPorts: (() -> Void)? = nil
+    var watchFailed: (String) -> Void = { _ in }
     @FocusState private var focused: Bool
     @State private var pinnedExpanded = true
     @State private var appsExpanded = true
+    @State private var localhostExpanded = true
     @State private var domainsExpanded = false
 
     var body: some View {
@@ -53,6 +57,24 @@ struct TrafficSidebar: View {
                                 .selectionDisabled()
                                 .listRowSeparator(.hidden)
                         } header: { header("Apps") }
+                    }
+                    if capture.capturesApps, let watchPorts {
+                        Section(isExpanded: $localhostExpanded) {
+                            ForEach(capture.savedWatchedPorts, id: \.self) { port in
+                                WatchedPortRow(port: port, capture: capture, failed: watchFailed)
+                                    .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                                    .selectionDisabled()
+                                    .listRowSeparator(.hidden)
+                            }
+                            Button(action: watchPorts) { Label("Watch a Port…", systemImage: "plus") }
+                                .buttonStyle(.plain)
+                                .font(Theme.control).foregroundStyle(Theme.secondary)
+                                .padding(.leading, 5)
+                                .selectionDisabled()
+                                .listRowSeparator(.hidden)
+                                .help("Capture requests from any app to a server on this Mac")
+                                .accessibilityIdentifier("watch-localhost-ports")
+                        } header: { header("Localhost") }
                     }
                     if !hidesSection(scopes.domains, kind: .domain) {
                         Section(isExpanded: $domainsExpanded) {

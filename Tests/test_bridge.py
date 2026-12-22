@@ -37,6 +37,10 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
 
         for completion, expected in ((b"", ("ready", {})),
                                      (b"scoped-localhost\n", ("ready", {"scopedLocalhost": True})),
+                                     (b"scoped-localhost\nwatched-ports\n",
+                                      ("ready", {"scopedLocalhost": True, "watchedPorts": True})),
+                                     (b"watched-ports\n", ("shutdown", {})),
+                                     (b"scoped-localhost\nwatched-ports\nmore\n", ("shutdown", {})),
                                      (b"scoped-local", ("shutdown", {}))):
             with self.subTest(completion=completion), tempfile.TemporaryDirectory(prefix="mitten.", dir="/tmp") as directory:
                 notices.clear()
