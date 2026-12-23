@@ -116,7 +116,8 @@ struct WebSocketTimeline: NSViewRepresentable {
             if let reveal = next.reveal, reveal != previous?.reveal { pendingReveal = reveal.id }
             if next.reveal == nil { pendingReveal = nil }
             if next.following {
-                if previous?.following != true || old.last?.id != next.messages.last?.id { scrollToNewest(in: scroll) }
+                // Clearing a filter brings rows back above a newest message that hasn't changed.
+                if previous?.following != true || slide == nil || old.last?.id != next.messages.last?.id { scrollToNewest(in: scroll) }
             } else if let anchor, let row = messages.firstIndex(where: { $0.id == anchor.id }) {
                 // A row cut off at the top stays cut off by the same share if the rows change height.
                 let offset = anchor.offset < 0 ? anchor.offset * table.rowHeight / oldHeight : anchor.offset
@@ -175,7 +176,8 @@ struct WebSocketTimeline: NSViewRepresentable {
             target.origin.y = y
             target = clip.constrainBoundsRect(target)
             guard target.minY != clip.bounds.minY else { return }
-            clip.scroll(to: target.origin)
+            // Not scroll(to:), which would cut short a page scroll that is still moving.
+            clip.setBoundsOrigin(target.origin)
             scroll.reflectScrolledClipView(clip)
         }
 

@@ -106,6 +106,32 @@ final class WebSocketTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.visible.first, 60)
     }
 
+    /// On a busy connection every new message evicts one, more often than a page scroll takes to finish.
+    func testPagingFinishesWhileMessagesAreEvicted() async throws {
+        let timeline = Harness(messages(1...256))
+        defer { timeline.window.close() }
+        timeline.scroll(toRow: 100)
+        XCTAssertEqual(timeline.visible.first, 101)
+        let page = timeline.visible.count
+        timeline.table.enclosingScrollView?.pageDown(nil)
+        for step in 1...20 {
+            timeline.show(messages(1 + step...256 + step))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(timeline.visible.first), 101 + page - 2, "eviction cut the page short")
+    }
+
+    func testClearingAFilterWhileFollowingReturnsToTheNewestMessage() {
+        let all = messages(1...200)
+        let timeline = Harness(all, following: true)
+        defer { timeline.window.close() }
+        XCTAssertEqual(timeline.visible.last, 200)
+        timeline.show(all.filter { $0.id % 5 == 0 })
+        XCTAssertEqual(timeline.visible.last, 200)
+        timeline.show(all)
+        XCTAssertEqual(timeline.visible.last, 200, "the newest message is the same, but the rows above it came back")
+    }
+
     func testFilteringKeepsTheReadingPosition() {
         let all = messages(1...120)
         let timeline = Harness(all)
