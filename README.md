@@ -8,7 +8,7 @@ Apple Silicon · macOS 26 or later · Public beta
 
 [Try the interactive demo](https://mitten.top/#demo) · [Download Beta 3 and checksums](https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.3) · [Build from source](#building-from-source) · [Privacy and removal](docs/privacy.md)
 
-![Mitten showing two POST requests to the Parcel orders API. The first returned 422 with “quantity must be positive”. The replay returned 201.](Artwork/parcel-inspector.png)
+![Mitten in dark mode showing a sample capture filtered to POST requests. A localhost order returned 422 with “quantity must be positive”, and its replay returned 201.](Artwork/parcel-inspector.png)
 
 Parcel tried to ship zero items. The server rejected the order with `422 Unprocessable Content`. Replaying the request with `{"quantity":12}` returned `201 Created`.
 
