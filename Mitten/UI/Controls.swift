@@ -168,10 +168,11 @@ struct FlatSegments<Value: Hashable>: View {
         self.choices = choices
     }
 
-    /// The choice beside `value`, or nil at either end.
-    static func neighbour(of value: Value, by step: Int, in choices: [FlatChoice<Value>]) -> Value? {
-        guard let index = choices.firstIndex(where: { $0.value == value }), choices.indices.contains(index + step) else { return nil }
-        return choices[index + step].value
+    /// What an arrow key selects: the choice beside the selected one, or nil at either end. Tab can leave focus
+    /// on another segment, so that one only counts when nothing on offer is selected.
+    static func arrowTarget(from selection: Value, focused: Value, by step: Int, in choices: [FlatChoice<Value>]) -> Value? {
+        guard let index = choices.firstIndex(where: { $0.value == selection }) else { return focused }
+        return choices.indices.contains(index + step) ? choices[index + step].value : nil
     }
 
     var body: some View {
@@ -187,10 +188,9 @@ struct FlatSegments<Value: Hashable>: View {
         // As in a native segmented control, the arrow keys move the selection and focus goes with it.
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             guard enabled, let focused else { return .ignored }
-            if let next = Self.neighbour(of: focused, by: press.key == .leftArrow ? -1 : 1, in: choices) {
-                selection = next
-                self.focused = next
-            }
+            let next = Self.arrowTarget(from: selection, focused: focused, by: press.key == .leftArrow ? -1 : 1, in: choices)
+            if let next { selection = next }
+            self.focused = next ?? selection
             return .handled
         }
         .fixedSize()
