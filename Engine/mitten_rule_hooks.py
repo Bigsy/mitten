@@ -15,10 +15,11 @@ from typing import TYPE_CHECKING
 from mitmproxy import http
 
 from mitten_common import (AUTHORITY, DEFAULT_WEB_PORT, FRAME_LIMIT, SIDES, CommandError, authority_key,
-                           connection_tokens, encode_frame, flow_metadata, headers, original_url, request_authorities,
+                           connection_tokens, encode_frame, headers, original_url, request_authorities,
                            safe_text, strip_map_headers, system_process)
 from mitten_bodies import body
 from mitten_conditions import RequestEvidence
+from mitten_flow_state import flow_state
 from mitten_spool import MockBodyInput, canonical_uuid
 from mitten_rules import (HTTP_METHOD, MOCK_REPLY_CHUNK, MockReply, RewriteSkipped, SavedRule, install_map_request_framing,
                           install_mock_reply_transport, mock_response, parse_saved_rules, plain_response,
@@ -33,6 +34,8 @@ MOCK_REPLY_LIMIT = 32 << 20
 # Room for a single sliced chunk, HTTP/TLS framing, and transport copies.
 MOCK_REPLY_SCRATCH = 8 * MOCK_REPLY_CHUNK
 MOCK_DELAY_LIMIT = 16
+# A paused flow resumes unchanged after this many seconds.
+PAUSE_TIMEOUT = 300.0
 PAUSE_LIMIT = 64
 SIMULATION_LIMIT = 64
 # How often to look for HTTP/2 streams that a client reset while paused.
@@ -78,6 +81,22 @@ def rule_decision(rule, action, phase, outcome):
 class RuleHooks:
     """AllAppsBridge's saved rules: setRules and its mock bodies, breakpoint holds and the commands that
     end them, the HTTP/2 streams a hold watches, and each flow's Map Local, Map Remote and breakpoint."""
+
+    def __init__(self):
+        super().__init__()
+        self.saved_rules = ()
+        self.rule_generation = 0
+        self.saved_rule_bindings = {}
+        self.rule_candidate = None
+        self.mock_body_input = None
+        self.mock_replies = {}
+        self.mock_reply_bytes = 0
+        self.mock_delays = {}
+        self.simulations = {}
+        self.simulation_attempts = {}
+        self.paused = {}
+        self.pause_timeout = PAUSE_TIMEOUT
+        self.reset_timer = None
 
     def open_mock_bodies(self, path, session, presentation_key):
         try:
@@ -226,13 +245,13 @@ class RuleHooks:
             return
         # A streamed response has already reached the client, and a mocked one is already the
         # rule's chosen reply. Neither pauses.
-        if phase == "response" and (flow.response.stream or flow.metadata.get("mitten_mocked")):
+        if phase == "response" and (flow.response.stream or flow_state(flow).mocked):
             return
         if len(self.paused) >= PAUSE_LIMIT:
             self.send("diagnostic", category="pauseLimit")
             return
         fields = dict(flowID=flow.id, phase=phase, expires=time.time() + self.pause_timeout)
-        selected = flow_metadata(flow).get("mitten_breakpoint")
+        selected = flow_state(flow).breakpoint
         decision = rule_decision(selected[0], "breakpoint", phase, "held") if selected is not None else None
         if decision is not None:
             fields["ruleDecision"] = decision
@@ -248,7 +267,7 @@ class RuleHooks:
         """The phases selected by the saved rule, while the flow is eligible to be held."""
         if self.capture_ending() or self.policy is None or self.policy.paused:
             return ()
-        selected = flow_metadata(flow).get("mitten_breakpoint")
+        selected = flow_state(flow).breakpoint
         if selected is None:
             return ()
         rule, grant = selected
@@ -272,7 +291,7 @@ class RuleHooks:
 
     def cancel_revoked_breakpoints(self, policy):
         for pause in tuple(self.paused.values()):
-            selected = flow_metadata(pause.flow).get("mitten_breakpoint")
+            selected = flow_state(pause.flow).breakpoint
             if selected is not None:
                 rule, grant = selected
                 info = self.client_info(pause.flow.client_conn.id)
@@ -422,16 +441,16 @@ class RuleHooks:
 
     @staticmethod
     def condition_evidence(flow, *, at_headers):
-        evidence = getattr(flow, "_mitten_condition_evidence", None)
+        evidence = flow_state(flow).condition_evidence
         if evidence is None:
-            evidence = flow._mitten_condition_evidence = RequestEvidence(flow.request)
+            evidence = flow_state(flow).condition_evidence = RequestEvidence(flow.request)
         if not at_headers:
             evidence.complete(flow.request)
         return evidence
 
     @staticmethod
     def pending_conditions(flow):
-        evidence = getattr(flow, "_mitten_condition_evidence", None)
+        evidence = flow_state(flow).condition_evidence
         return evidence is not None and any(result is None for result in evidence.results.values())
 
     @staticmethod
@@ -452,7 +471,7 @@ class RuleHooks:
         return rule
 
     def apply_web_header_rule(self, flow, target, *, simulation_eligible):
-        if flow.metadata.get("mitten_simulation_winner"):
+        if flow_state(flow).simulation_winner:
             return
         buffered = not flow.request.stream
         rule = self.web_header_rule(flow, target, buffered=buffered, simulation_eligible=simulation_eligible)
@@ -465,8 +484,9 @@ class RuleHooks:
                                                 allow_pending=True)
                 reserve |= possible != rule
             if reserve:
-                flow._mitten_deferred_generation = self.rule_generation
-                flow._mitten_deferred_simulation = simulation_eligible
+                state = flow_state(flow)
+                state.deferred_generation = self.rule_generation
+                state.deferred_simulation = simulation_eligible
                 return
         if rule is None:
             return
@@ -480,11 +500,8 @@ class RuleHooks:
         if (policy is None or policy.paused or self.policy.paused or self.capture_ending()
                 or getattr(flow.client_conn, "transport_protocol", None) != "tcp"):
             return False
-        if self.is_listener(flow.client_conn):
-            state = self.listener_clients.get(flow.client_conn.id)
-            if (state is None or state["generation"] != self.listener_generation
-                    or not self.active_listener(flow.client_conn)):
-                return False
+        if self.is_listener(flow.client_conn) and not self.listener_client_current(flow.client_conn):
+            return False
         request = flow.request
         if getattr(request, "http_version", None) not in ("HTTP/1.0", "HTTP/1.1", "HTTP/2.0"):
             return False
@@ -524,15 +541,16 @@ class RuleHooks:
         # Selection stays latched after release, capacity rejection or recovery. No later phase
         # may pick another action. Assign the attempt in admission order, before attachment
         # or any asynchronous transport work.
-        flow.metadata["mitten_simulation_winner"] = True
-        flow.metadata.pop("mitten_early_response_rule", None)
-        evidence = flow.__dict__.pop("_mitten_condition_evidence", None)
+        state = flow_state(flow)
+        state.simulation_winner = True
+        state.early_response_rule = None
+        evidence = state.take("condition_evidence")
         results = {} if evidence is None else dict(evidence.results)
         limit = rule.simulation.attempt_limit
         if limit is not None:
             attempt = min(self.simulation_attempts[rule.id] + 1, limit + 1)
             self.simulation_attempts[rule.id] = attempt
-            flow.metadata["mitten_simulation_attempt"] = attempt
+            state.simulation_attempt = attempt
             if attempt > limit:
                 self.record_simulation_outcome(flow, rule, "passedThrough")
                 return
@@ -571,13 +589,13 @@ class RuleHooks:
     def record_simulation_outcome(self, flow, rule, outcome):
         if self.capture_ending() or self.silent(flow):
             return
-        previous = flow.metadata.get("mitten_rule_decision")
+        previous = flow_state(flow).rule_decision
         if previous is not None and (previous["outcome"] != "simulated" or outcome == "simulated"):
             return
         self.record_rule_decision(flow, rule, "simulation", outcome)
-        flow.metadata["mitten_simulation_evidence"] = rule.simulation.evidence()
+        flow_state(flow).simulation_evidence = rule.simulation.evidence()
         # A paced reply may still be draining after its response hook. Record a late cancellation on the same row.
-        if flow.metadata.get("mitten_simulation_head_sent"):
+        if flow_state(flow).simulation_head_sent:
             self.send("request", flowID=flow.id, **self.rule_decision_fields(flow))
 
     def cancel_simulation(self, flow_id, *, abort=False):
@@ -623,21 +641,21 @@ class RuleHooks:
                 and self.pending_conditions(flow)):
             possible = self.development_rule(flow, at_headers=True, allow_pending=True)
             if possible != selected:
-                flow._mitten_deferred_generation = self.rule_generation
-                flow._mitten_deferred_scoped = (app, port, grant)
+                flow_state(flow).deferred_generation = self.rule_generation
+                flow_state(flow).deferred_scoped = (app, port, grant)
                 # Preserve an eligible header-only response rule for early streamed responses.
                 if rule is not None and "response" in rule.phases:
-                    flow.metadata["mitten_breakpoint"] = (rule, grant)
+                    flow_state(flow).breakpoint = (rule, grant)
                 return grant["developmentCode"]["cdHash"] if self.map_request_form(flow.request) else None
         if self.map_request_form(flow.request):
             map_binding = grant["developmentCode"]["cdHash"]
             if rule and rule.mapped_origin:
                 self.map_remote(flow, rule, localhost_basis=("localhostHTTP", app, (grant, port)))
-        if not flow.metadata.get("mitten_mapped"):
-            flow.metadata["mitten_selected_rule"] = (app, port, grant, rule.pending_action() if rule else None)
+        if not flow_state(flow).mapped:
+            flow_state(flow).selected_rule = (app, port, grant, rule.pending_action() if rule else None)
             # A buffered response can arrive while a streamed request is still uploading.
             if rule is not None and "response" in rule.phases:
-                flow.metadata["mitten_breakpoint"] = (rule, grant)
+                flow_state(flow).breakpoint = (rule, grant)
         return map_binding
 
     def select_web_rule(self, flow, target, *, request_eligible, at_headers=False, request_rewrite_only=False,
@@ -712,11 +730,8 @@ class RuleHooks:
         original = getattr(flow, phase)
         decision = rule_decision(rule, "rewrite", phase, "rewritten")
         try:
-            if self.is_listener(flow.client_conn):
-                state = self.listener_clients.get(flow.client_conn.id)
-                if (state is None or state["generation"] != self.listener_generation
-                        or not self.active_listener(flow.client_conn)):
-                    raise RewriteSkipped("ruleRevoked")
+            if self.is_listener(flow.client_conn) and not self.listener_client_current(flow.client_conn):
+                raise RewriteSkipped("ruleRevoked")
             if (rule not in self.saved_rules or not self.mock_delay_granted(
                     policy, flow, None, None, None, self.intercepted.get(flow.client_conn.id),
                     rule.executable_path, self.web_rule_routing_basis(flow))):
@@ -752,7 +767,7 @@ class RuleHooks:
     def buffered_origin_response(flow):
         response = flow.response
         return (response is not None and not response.stream and response.raw_content is not None
-                and not response.trailers and not flow.metadata.get("mitten_mocked"))
+                and not response.trailers and not flow_state(flow).mocked)
 
     @staticmethod
     def rule_eligible(flow):
@@ -772,7 +787,7 @@ class RuleHooks:
             if deferred_scoped is not None or not self.client_info(flow.client_conn.id).localhost_port:
                 if deferred_scoped is not None:
                     # Discard the provisional header-time response decision after complete evaluation.
-                    flow.metadata.pop("mitten_breakpoint", None)
+                    flow_state(flow).breakpoint = None
                 if deferred is not None and deferred != self.rule_generation:
                     return None, True
                 selected = self.development_rule(flow)
@@ -848,7 +863,7 @@ class RuleHooks:
             if rule.mock:
                 self.apply_saved_mock(flow, rule, grant)
             elif rule.phases:
-                flow.metadata["mitten_breakpoint"] = (rule, grant)
+                flow_state(flow).breakpoint = (rule, grant)
         return grant["developmentCode"]["cdHash"]
 
     def published_action(self, app, port, grant, action):
@@ -865,7 +880,7 @@ class RuleHooks:
         else:
             flow.response = mock_response(mock.status, mock.body, list(mock.headers),
                                           head=flow.request.data.method.upper() == b"HEAD")
-        flow.metadata["mitten_mocked"] = True
+        flow_state(flow).mocked = True
         self.record_rule_decision(flow, rule, "mock", "prepared" if prepared else "unavailable")
 
     def apply_saved_mock(self, flow, rule, grant=None):
@@ -875,20 +890,20 @@ class RuleHooks:
             self.apply_rule_mock(flow, rule)
 
     def record_rule_decision(self, flow, rule, action, outcome):
-        # The flow metadata is used only by the visible All Apps request/response/error frames.
+        # Only the visible All Apps request/response/error frames report the decision.
         if not self.silent(flow) and (decision := rule_decision(rule, action, "request", outcome)) is not None:
-            flow.metadata["mitten_rule_decision"] = decision
+            flow_state(flow).rule_decision = decision
 
     @staticmethod
     def rule_decision_fields(flow):
-        metadata = flow_metadata(flow)
-        decision = metadata.get("mitten_rule_decision")
+        state = flow_state(flow)
+        decision = state.rule_decision
         if decision is None:
             return {}
         fields = {"ruleDecision": decision}
-        if (evidence := metadata.get("mitten_simulation_evidence")) is not None:
+        if (evidence := state.simulation_evidence) is not None:
             fields["simulationEvidence"] = evidence
-            if (attempt := metadata.get("mitten_simulation_attempt")) is not None:
+            if (attempt := state.simulation_attempt) is not None:
                 fields["simulationAttempt"] = attempt
         return fields
 
@@ -974,7 +989,7 @@ class RuleHooks:
             return
         if len(self.mock_delays) >= MOCK_DELAY_LIMIT:
             flow.response = plain_response(503, b"Map Local response delay capacity reached. Try again.")
-            flow.metadata["mitten_mocked"] = True
+            flow_state(flow).mocked = True
             self.record_rule_decision(flow, rule, "mock", "unavailable")
             self.send("diagnostic", category="mockDelayCapacity")
             return
@@ -1013,8 +1028,8 @@ class RuleHooks:
             if reply is not None:
                 reply.release()
             flow.response = None
-            flow.metadata.pop("mitten_mocked", None)
-            flow.metadata.pop("mitten_rule_decision", None)
+            flow_state(flow).mocked = False
+            flow_state(flow).rule_decision = None
         self.abort_mock_delay(flow)
 
     def abort_mock_delay(self, flow):
@@ -1041,24 +1056,25 @@ class RuleHooks:
 
     def map_remote(self, flow, rule, *, localhost_basis=None):
         # This request's early route is final and no condition evaluation can follow.
-        flow.__dict__.pop("_mitten_condition_evidence", None)
+        state = flow_state(flow)
+        state.condition_evidence = None
         request = flow.request
         origin = rule.mapped_origin
-        flow.metadata["mitten_original_url"] = original_url(request)
-        flow.metadata["mitten_mapped"] = origin
+        state.original_url = original_url(request)
+        state.mapped = origin
         path = rule.destination_path
         if path is not None:
-            flow.metadata["mitten_mapped_path"] = path.decode("ascii")
+            state.mapped_path = path.decode("ascii")
         if not request.is_http2 and "trailer" in request.headers:
             # The pinned HTTP/1 reader cannot parse trailer fields.
-            flow.metadata["mitten_map_error"] = "Map Remote does not support HTTP/1 trailers."
+            state.map_error = "Map Remote does not support HTTP/1 trailers."
             self.record_rule_decision(flow, rule, "mapRemote", "rejected")
             flow.kill()
             return
         # The pinned layer keys its pool by address and TLS, and can inherit the
         # transparent source SNI for an equal address. Keep those routes apart.
         if flow.server_conn.address == (origin.host, origin.port):
-            flow.metadata["mitten_map_error"] = MAP_SAME_SOCKET_ERROR
+            state.map_error = MAP_SAME_SOCKET_ERROR
             self.record_rule_decision(flow, rule, "mapRemote", "rejected")
             flow.kill()
             return

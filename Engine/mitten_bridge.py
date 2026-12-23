@@ -20,9 +20,10 @@ from typing import Optional
 from mitmproxy import ctx
 
 from mitten_common import (BODY_LIMIT, COMMAND_ID, COMMAND_LIMIT, FRAME_LIMIT, LOCAL_PEERPID, SOL_LOCAL, CommandError,
-                           CommandReader, client_transport, encode_frame, flow_metadata, format_address, headers,
+                           CommandReader, client_transport, encode_frame, format_address, headers,
                            original_url, proxy_handler, safe_text, trailers)
 from mitten_bodies import body, body_encoding, describe_body, response_stream_format
+from mitten_flow_state import flow_state
 from mitten_spool import (FLOW_ID, PREVIEW_DELAY_LIMIT, SPOOL_VERSION, Spool, StreamPreview, parse_spool_limits,
                           spooled_class)
 
@@ -90,10 +91,10 @@ def finite_timestamp(source, name):
 
 
 def synthetic_response(flow):
-    metadata = flow_metadata(flow)
-    return (metadata.get("mitten_refused") or metadata.get("mitten_mocked")
-            or ((metadata.get("mitten_simulation_evidence") or {}).get("mode") == "offline"
-                and (metadata.get("mitten_rule_decision") or {}).get("outcome") != "passedThrough"))
+    state = flow_state(flow)
+    return (state.refused or state.mocked
+            or ((state.simulation_evidence or {}).get("mode") == "offline"
+                and (state.rule_decision or {}).get("outcome") != "passedThrough"))
 
 
 def observe_connection_timing(flow):
@@ -101,7 +102,7 @@ def observe_connection_timing(flow):
     server = getattr(flow, "server_conn", None)
     if synthetic_response(flow) or getattr(server, "transport_protocol", None) != "tcp" or getattr(server, "via", None):
         return {}
-    mapped = flow_metadata(flow).get("mitten_mapped")
+    mapped = flow_state(flow).mapped
     if mapped is not None and server.address != (mapped.host, mapped.port):
         return {}
     start = finite_timestamp(flow.request, "timestamp_start")
@@ -148,7 +149,7 @@ def response_timing(flow):
     response = finite_timestamp(flow.response, "timestamp_start")
     if response is not None and start <= response <= end:
         timing["responseStart"] = response
-        timing.update(getattr(flow, "_mitten_connection_timing", {}))
+        timing.update(flow_state(flow).connection_timing or {})
     request = finite_timestamp(flow.request, "timestamp_end")
     # An origin can answer before a streamed upload has finished. Its request-end timestamp may
     # still be absent at this event, or later when the row is emitted again after a breakpoint.
@@ -407,7 +408,10 @@ class Bridge:
         if not self.stream_window_visible(flow) or flow_id not in self.responding:
             self.end_stream_window(flow_id)
             return
-        count = flow.metadata.setdefault("mitten_stream_end", dict(format=format_, byteCount=0))
+        state = flow_state(flow)
+        if state.stream_end is None:
+            state.stream_end = dict(format=format_, byteCount=0)
+        count = state.stream_end
         start = count["byteCount"]
         count["byteCount"] += len(chunk)
         window = self.stream_windows.get(flow_id)
@@ -502,7 +506,7 @@ class Bridge:
         if flush:
             try:
                 flow = self.followed.get(flow_id)
-                if not self.stream_window_visible(flow) or "mitten_stream_end" not in flow.metadata:
+                if not self.stream_window_visible(flow) or flow_state(flow).stream_end is None:
                     return
                 # Short event streams may end before the normal raw preview timer. Include any
                 # unsent prefix in the optional final frame so they can retain their Raw pane.
@@ -521,7 +525,7 @@ class Bridge:
 
     @staticmethod
     def stream_end_fields(flow):
-        count = flow_metadata(flow).get("mitten_stream_end")
+        count = flow_state(flow).stream_end
         return {"streamEnd": count} if count is not None else {}
 
     def clear_stream_windows(self):
@@ -761,7 +765,7 @@ class Bridge:
 
     def follow_stream_response(self, flow, response, preview):
         # Only actual bodies of origin responses. Preserve mocked, HEAD and other bodyless replies.
-        if (response.raw_content is not None or flow.metadata.get("mitten_mocked")
+        if (response.raw_content is not None or flow_state(flow).mocked
                 or flow.request.method.upper() in ("HEAD", "CONNECT")
                 or response.status_code < 200 or response.status_code in (204, 205, 304)):
             return
@@ -775,7 +779,7 @@ class Bridge:
             # other eligible response keeps the runtime's decision and claims a slot on data.
             self.stream_windows[flow.id] = StreamWindow(format_)
             response.stream = True
-            flow.metadata["mitten_stream_end"] = dict(format=format_, byteCount=0)
+            flow_state(flow).stream_end = dict(format=format_, byteCount=0)
 
     def stream_response_early(self, flow):
         # Local Project keeps the runtime's normal buffering/streaming decision.
@@ -1162,7 +1166,7 @@ class Bridge:
             # observed prefix before the spool barrier and before forgetting the flow.
             for flow_id, flow in list(self.responding.items()):
                 if not getattr(flow, "live", False):
-                    if "mitten_stream_end" in flow_metadata(flow) and flow_id in self.followed:
+                    if flow_state(flow).stream_end is not None and flow_id in self.followed:
                         self.finish_interrupted_stream(flow, "Response interrupted before it ended.")
                         self.unfollow(flow_id)
                     self.responding.pop(flow_id, None)
@@ -1233,9 +1237,9 @@ class Bridge:
                   ended=ended, reason=reason)
 
     def request_fields(self, flow):
-        metadata = flow_metadata(flow)
-        mapped = metadata.get("mitten_mapped")
-        url = metadata["mitten_original_url"] if mapped else original_url(flow.request)
+        state = flow_state(flow)
+        mapped = state.mapped
+        url = state.original_url if mapped else original_url(flow.request)
         bounded = safe_text(url, FRAME_LIMIT)
         method = flow.request.data.method.decode("ascii", "replace")
         fields = dict(flowID=flow.id, method=safe_text(method, 128),
@@ -1247,7 +1251,7 @@ class Bridge:
         server = getattr(flow, "server_conn", None)
         if mapped:
             fields["mappedOrigin"] = mapped.url
-            mapped_path = metadata.get("mitten_mapped_path")
+            mapped_path = state.mapped_path
             if mapped_path is not None:
                 fields["mappedPath"] = mapped_path
             if server is not None and server.address != (mapped.host, mapped.port):
@@ -1274,7 +1278,7 @@ class Bridge:
         """End a known stream if the layer has closed it without an HTTP terminal hook."""
         self.end_stream_window(flow.id, flush=True)
         try:
-            if (flow.id not in self.responding or "mitten_stream_end" not in flow_metadata(flow)
+            if (flow.id not in self.responding or flow_state(flow).stream_end is None
                     or getattr(flow.response, "timestamp_end", None) is not None
                     or not self.stream_window_visible(flow)):
                 return
@@ -1284,7 +1288,7 @@ class Bridge:
         # An HTTP/2 reset or connection close may have no error hook. If one follows, keep just
         # this terminal event, and leave spool interruption to the ordinary body cleanup.
         self.responding.pop(flow.id, None)
-        flow.metadata["mitten_stream_terminated"] = True
+        flow_state(flow).stream_terminated = True
 
     def end_bodies(self, client):
         # A body still open on a closed connection will never end, unless its response already has:
@@ -1310,7 +1314,7 @@ class Bridge:
     def reject_request(flow):
         # The pinned layer checks for a killed flow before 100 Continue, upstream
         # forwarding or body collection. HTTP/2 resets the stream, HTTP/1 closes.
-        flow.metadata["mitten_refused"] = True
+        flow_state(flow).refused = True
         if flow.killable:
             flow.kill()
 
@@ -1324,8 +1328,8 @@ class Bridge:
     @staticmethod
     def silent(flow):
         """A refused flow, or one that started while capture was paused: no events, bodies or holds."""
-        metadata = flow_metadata(flow)
-        return metadata.get("mitten_refused") or metadata.get("mitten_hidden")
+        state = flow_state(flow)
+        return state.refused or state.hidden
 
     @staticmethod
     def request_head(flow):
@@ -1354,7 +1358,7 @@ class Bridge:
 
     def responseheaders(self, flow):
         self.responding[flow.id] = flow
-        flow._mitten_connection_timing = observe_connection_timing(flow)
+        flow_state(flow).connection_timing = observe_connection_timing(flow)
         if self.silent(flow):
             return
         self.follow_body(flow, "response", flow.response)
@@ -1362,7 +1366,7 @@ class Bridge:
     def response(self, flow):
         self.responding.pop(flow.id, None)
         self.end_stream_window(flow.id, flush=True)
-        if self.silent(flow) or flow_metadata(flow).get("mitten_stream_terminated"):
+        if self.silent(flow) or flow_state(flow).stream_terminated:
             return
         self.send_response(flow)
         self.store_body(flow, "response", flow.response)
@@ -1376,7 +1380,7 @@ class Bridge:
         if response.trailers:
             snapshot["replayUnsupported"] = "Response trailers are not supported for mocking."
         fields = dict(self.request_fields(flow), **self.stream_end_fields(flow), status=response.status_code,
-                      mocked=flow.metadata.get("mitten_mocked", False),
+                      mocked=flow_state(flow).mocked,
                       statusReason=safe_text(response.reason, 256),
                       ended=response.timestamp_end or response.timestamp_start, response=snapshot)
         if timing := response_timing(flow):

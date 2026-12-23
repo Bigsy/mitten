@@ -369,7 +369,7 @@ class MockFramingTests(unittest.TestCase):
                 self.assertEqual(lengths, [] if length is None else [length])
                 self.assertNotIn(b"transfer-encoding:", head.lower())
                 self.assertEqual(body, b"")
-                self.assertTrue(flow.metadata["mitten_mocked"])
+                self.assertTrue(bridge.flow_state(flow).mocked)
 
         with self.assertRaisesRegex(bridge.CommandError, "invalidRules"):
             bridge.RuleMock.parse({"status": 205, "headers": [], "body": "invalid"}, b"GET")

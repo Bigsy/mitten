@@ -99,7 +99,7 @@ class UploadSizeFixtureBridge(LocalProjectBridge):
             self.claims[flow.id] = claim
             self.record("reserve", claim, denied=admitted is None)
         if admitted is not None:
-            flow.metadata["mitten_project_provisional"] = admitted
+            flow_state(flow).project_provisional = admitted
 
     def request(self, flow):
         claim = self.claims.get(flow.id)

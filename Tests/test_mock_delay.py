@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 
 if __package__:
-    from .bridge_test_support import record_sends
+    from .bridge_test_support import record_sends, with_state
     from .control_test_support import bridge, module, Flow
 else:
     with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
-        from bridge_test_support import record_sends
+        from bridge_test_support import record_sends, with_state
         from control_test_support import bridge, module, Flow
 
 
@@ -329,7 +329,7 @@ class MockDelayTests(unittest.IsolatedAsyncioTestCase):
         holds = [self.admit(flow=self.flow(str(number)), rule=rule) for number in range(bridge.MOCK_DELAY_LIMIT)]
         overflow = self.admit(flow=self.flow("overflow"), rule=rule)
         self.assertEqual(overflow.response.status, 503)
-        self.assertTrue(overflow.metadata["mitten_mocked"])
+        self.assertTrue(bridge.flow_state(overflow).mocked)
         self.assertEqual(self.addon.rule_decision_fields(overflow)["ruleDecision"]["outcome"], "unavailable")
         self.assertEqual(overflow.log, [])
         self.assertIn(("diagnostic", {"category": "mockDelayCapacity"}), self.events)
@@ -351,7 +351,7 @@ class MockDelayTests(unittest.IsolatedAsyncioTestCase):
                     self.addon.mock_reply_bytes = bridge.MOCK_REPLY_LIMIT if full else 0
                     flow = self.admit(rule=rule)
                     self.assertEqual(flow.response.status, 503)
-                    self.assertTrue(flow.metadata["mitten_mocked"])
+                    self.assertTrue(bridge.flow_state(flow).mocked)
                     self.assertEqual(self.addon.rule_decision_fields(flow)["ruleDecision"]["outcome"], "unavailable")
                     diagnosed = ("diagnostic", {"category": "mockReplyCapacity"}) in self.events
                     self.assertEqual(diagnosed, full)
@@ -456,7 +456,7 @@ class MockDelayTests(unittest.IsolatedAsyncioTestCase):
                 if failure == "prepare":
                     def partial(*args):
                         flow.response = SimpleNamespace()
-                        flow.metadata.update(mitten_mocked=True, mitten_rule_decision={"outcome": "prepared"})
+                        with_state(bridge, flow, mocked=True, rule_decision={"outcome": "prepared"})
                         raise RuntimeError("synthetic preparation failure")
                     self.addon.apply_rule_mock = partial
                 elif failure == "resetCheck":

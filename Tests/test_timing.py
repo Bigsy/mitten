@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 import unittest
 
-from bridge_test_support import Headers, load_bridge, record_sends
+from bridge_test_support import Headers, load_bridge, record_sends, with_state
 
 bridge, _ = load_bridge("timing_tests")
 
@@ -17,15 +17,16 @@ class TimingTests(unittest.TestCase):
                                       tls=True, via=None, address=("127.0.0.1", 443))
 
     def flow(self, ident="first", *, start=10, request_end=11, response_start=15, end=16,
-             metadata=None, version="HTTP/1.1"):
+             state=None, version="HTTP/1.1"):
         request = SimpleNamespace(timestamp_start=start, timestamp_end=request_end, http_version=version,
                                   first_line_format="relative", host_header="127.0.0.1", scheme="https",
                                   path="/v1/orders", data=SimpleNamespace(method=b"POST"))
         response = SimpleNamespace(timestamp_start=response_start, timestamp_end=end, http_version=version,
                                    status_code=201, reason="Created", headers=Headers(), trailers=None,
                                    raw_content=b'{}', stream=False)
-        return SimpleNamespace(id=ident, metadata=metadata or {}, server_conn=self.server,
-                               client_conn=SimpleNamespace(id="client"), request=request, response=response)
+        flow = SimpleNamespace(id=ident, server_conn=self.server, client_conn=SimpleNamespace(id="client"),
+                               request=request, response=response)
+        return with_state(bridge, flow, **(state or {}))
 
     def capture(self, flow):
         self.addon.responseheaders(flow)
@@ -77,7 +78,7 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(fresh["timing"]["connectStart"], 22)
 
     def test_hidden_responses_can_prove_later_reuse_without_capture(self):
-        hidden = self.flow(metadata={"mitten_hidden": True})
+        hidden = self.flow(state={"hidden": True})
         self.addon.responseheaders(hidden)
         self.addon.response(hidden)
         self.assertEqual(self.events, [])
@@ -85,9 +86,9 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(reused["timing"]["connection"], "reused")
 
     def test_mock_and_offline_do_not_report_or_seed_upstream_timing(self):
-        for metadata in ({"mitten_mocked": True}, {"mitten_simulation_evidence": {"mode": "offline"}}):
-            with self.subTest(metadata=metadata):
-                mocked = self.capture(self.flow(metadata=metadata))
+        for state in ({"mocked": True}, {"simulation_evidence": {"mode": "offline"}}):
+            with self.subTest(state=state):
+                mocked = self.capture(self.flow(state=state))
                 self.assertNotIn("timing", mocked)
                 self.assertFalse(hasattr(self.server, "_mitten_first_http_response"))
 

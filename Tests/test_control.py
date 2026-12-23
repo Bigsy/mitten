@@ -17,12 +17,12 @@ from unittest.mock import patch
 
 
 if __package__:
-    from .bridge_test_support import patch_engine
+    from .bridge_test_support import patch_engine, with_state
     from .origin_helpers import poll_until
     from .control_test_support import bridge, module, Flow, hold
 else:
     with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
-        from bridge_test_support import patch_engine
+        from bridge_test_support import patch_engine, with_state
         from origin_helpers import poll_until
         from control_test_support import bridge, module, Flow, hold
 
@@ -314,18 +314,18 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
                 phase = "response" if i % 2 else "request"
                 flow = Flow(f"hold-{i}")
                 flow.request = SimpleNamespace(is_http2=False)
-                flow.metadata["mitten_breakpoint"] = (rule, None)
+                bridge.flow_state(flow).breakpoint = (rule, None)
                 self.assertTrue(self.addon.pause(flow, phase))
                 held = await self.receive(lambda frame: frame["type"] == "paused" and frame["flowID"] == flow.id)
                 decision = dict(id=rule.id, scope="anyApp", match="exactURL", action="breakpoint",
                                 phase=phase, outcome="held")
                 self.assertEqual(held["ruleDecision"], decision)
-                flow.metadata["mitten_breakpoint"] = (bridge.replace(rule, id="fixture-new-rule"), None)
+                bridge.flow_state(flow).breakpoint = (bridge.replace(rule, id="fixture-new-rule"), None)
                 self.addon.release(flow.id, reason, abort=abort)
                 self.assertEqual((await self.released(flow.id))["ruleDecision"], dict(decision, outcome=outcome))
 
         hidden = Flow("hidden")
-        hidden.metadata.update(mitten_breakpoint=(rule, None), mitten_hidden=True)
+        with_state(bridge, hidden, breakpoint=(rule, None), hidden=True)
         self.assertIsNone(self.addon.pause(hidden, "request"))
         self.assertNotIn(hidden.id, self.addon.paused)
 
@@ -336,7 +336,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         flow.request = SimpleNamespace()
         rule = bridge.SavedRule("0DEFF370-5525-4FB7-BE29-9F4298DE7678", None, True,
                                 bridge.RuleMatch(b"POST", url=b"http://parcel.test/orders"))
-        flow.metadata["mitten_breakpoint"] = (rule, None)
+        bridge.flow_state(flow).breakpoint = (rule, None)
         snapshot = dict(method="POST", url="http://parcel.test/orders", headers=[], body="x" * 256)
         expires = 1000.0 + self.addon.pause_timeout
         old_frame = self.addon.envelope("paused", flowID=flow.id, phase="request", expires=expires, hold=snapshot)
@@ -585,7 +585,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         plaintext, tls = Flow("http", client="plain"), Flow("https", client="tls")
         for flow, rule in zip((plaintext, tls), addon.saved_rules):
             flow.request = SimpleNamespace(scheme=flow.id, is_http2=False)
-            flow.metadata["mitten_breakpoint"] = (rule, addon.policy.apps[app])
+            bridge.flow_state(flow).breakpoint = (rule, addon.policy.apps[app])
             self.assertTrue(addon.pause(flow, "request"))
 
         with patch.object(addon, "close_writer_after_kill") as close:

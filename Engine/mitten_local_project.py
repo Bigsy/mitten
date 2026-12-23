@@ -18,6 +18,7 @@ from mitten_common import (DEFAULT_WEB_PORT, SHA256_HEX, could_be_tls, encode_fr
                            sni_extension_sent, valid_port)
 from mitten_spool import body_settings, open_private
 from mitten_bridge import Bridge
+from mitten_flow_state import flow_state
 
 
 class ProjectRequest(NamedTuple):
@@ -353,10 +354,10 @@ class LocalProjectBridge(Bridge):
     def requestheaders(self, flow):
         admitted = self.check_headers(flow)
         if admitted is not None:
-            flow.metadata["mitten_project_provisional"] = admitted
+            flow_state(flow).project_provisional = admitted
 
     def request(self, flow):
-        provisional = flow.metadata.pop("mitten_project_provisional", None)
+        provisional = flow_state(flow).take("project_provisional")
         if provisional is None:
             return
         route, length = provisional
@@ -370,7 +371,7 @@ class LocalProjectBridge(Bridge):
         state.request = ProjectRequest(flow.id, *route)
         if self.connector is not None:
             flow.server_conn.via = ("http", self.relay_endpoint)
-        flow.metadata["mitten_project_admitted"] = True
+        flow_state(flow).project_admitted = True
         self.observe("requestAdmitted", flow.client_conn, flowID=flow.id)
         super().requestheaders(flow)
         super().request(flow)
@@ -429,7 +430,7 @@ class LocalProjectBridge(Bridge):
         return fields
 
     def responseheaders(self, flow):
-        if not flow.metadata.get("mitten_project_admitted"):
+        if not flow_state(flow).project_admitted:
             return
         flow.response.headers.pop("proxy-authorization", None)
         # The client would read an origin's proxy challenge as one from this proxy.
@@ -454,16 +455,16 @@ class LocalProjectBridge(Bridge):
             state.relay_peer = None
 
     def response(self, flow):
-        if flow.metadata.get("mitten_project_admitted"):
+        if flow_state(flow).project_admitted:
             super().response(flow)
             self.retire(flow)
 
     def error(self, flow):
-        if not flow.metadata.get("mitten_project_admitted"):
+        if not flow_state(flow).project_admitted:
             return
         self.responding.pop(flow.id, None)
         self.end_stream_window(flow.id, flush=True)
-        if not self.silent(flow) and not flow.metadata.get("mitten_stream_terminated"):
+        if not self.silent(flow) and not flow_state(flow).stream_terminated:
             self.send_error(flow, flow.error.timestamp, "Local project request failed")
             self.unfollow(flow.id)
         self.retire(flow)
