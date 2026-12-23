@@ -59,13 +59,13 @@
       <h1 id="headline">Get your <span>mitts<svg viewBox="0 0 210 16" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 12Q96-7 203 6Q211 7 208 10Q109 5 7 16Q-2 17 3 12"/></svg></span> on<br>HTTPS traffic.</h1>
       <p>A native debugging proxy for macOS. Find a failed request, inspect the payload and replay it with a fix.</p>
       <div class="actions">
-        <a class="download" href="https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2" aria-describedby="requirements">
+        <a class="download" href="https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.3" aria-describedby="requirements">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
           Download for Mac
         </a>
         <a href="#demo" class="try-demo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3l10 6q1.6 1 0 2l-10 6Q5 18 5 16.2Z" fill="currentColor"/></svg>Try the demo</a>
       </div>
-      <small id="requirements">Apple silicon · macOS 26 or later · Public beta 2</small>
+      <small id="requirements">Apple silicon · macOS 26 or later · Public beta 3</small>
       <div class="scene" aria-hidden="true">
         <svg class="rays" viewBox="0 0 80 72"><path d="m12 12 26 28M48 3l7 26M3 50l26 9"/></svg>
         <svg class="spark one"><use href="#spark"/></svg>
@@ -207,8 +207,8 @@
       <h2>Common questions</h2>
       <div>
         <details><summary>Which Macs can run Mitten?</summary><p>Mitten runs on Apple silicon Macs with macOS 26 or later. You can try the sample above in a browser on any platform.</p></details>
-        <details id="roadmap"><summary>How do I install Mitten?</summary><p>Download the DMG from the <a href="https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2">Beta 2 release page</a>. Open the disk image and drag Mitten into Applications. You can also find a ZIP and SHA-256 checksums under <strong>Assets</strong>.</p></details>
-        <details><summary>How do I get updates?</summary><p>In Beta 2 or later, choose <strong>Mitten → Check for Updates…</strong> or turn on <strong>Automatically Check for Updates</strong> for daily checks. Mitten checks GitHub for signed releases, including betas. You choose when to install and restart. If you have Beta 1, download Beta 2 manually once.</p></details>
+        <details id="roadmap"><summary>How do I install Mitten?</summary><p>Download the DMG from the <a href="https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.3">Beta 3 release page</a>. Open the disk image and drag Mitten into Applications. You can also find a ZIP and SHA-256 checksums under <strong>Assets</strong>.</p></details>
+        <details><summary>How do I get updates?</summary><p>In Beta 2 or later, choose <strong>Mitten → Check for Updates…</strong> or turn on <strong>Automatically Check for Updates</strong> for daily checks. Mitten checks GitHub for signed releases, including betas. You choose when to install and restart. If you have Beta 1, download Beta 3 manually once.</p></details>
         <details><summary>Can I save my filters?</summary><p>Use the bookmark beside the search field to save a query by name. The Mac app stores filters locally and lets you import and export them as plain-text JSON. The demo keeps your filters, notes and replay in this tab until you reset or reload.</p></details>
         <details><summary>How do I capture traffic?</summary><p>All Apps uses a macOS Network Extension on ports 80, 443, 8080 and 8443. For a single client, start a standalone Proxy Listener without the extension. Open Capture Setup to check routing, configure the client and test its connection.</p></details>
         <details><summary>How does HTTPS inspection work?</summary><p>By default you see the connection endpoints and byte counts. To inspect content, trust Mitten’s local certificate authority, approve an app, executable or exact host, and make a new connection. The Proxy Listener uses exact host approvals.</p></details>

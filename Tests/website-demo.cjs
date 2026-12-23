@@ -23,7 +23,7 @@ async function checkDemo(browser, width) {
   const select = (region, name) => page.locator(region).getByRole('button', { name, exact: true }).click();
   const focused = selector => page.locator(selector).evaluate(element => element === document.activeElement);
 
-  const releases = 'https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.2';
+  const releases = 'https://github.com/Bigsy/mitten/releases/tag/v0.1.0-beta.3';
   const download = page.getByRole('link', { name: 'Download for Mac' });
   assert.ok(await download.isVisible());
   assert.equal(await download.getAttribute('href'), releases);
