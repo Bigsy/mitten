@@ -16,7 +16,7 @@ final class FlowStore {
         didSet {
             if presentationID != oldValue {
                 dismissValueTrace()
-                if sessionID == nil { stoppedContentChangedForCLI() }
+                contentChangedForCLI()
                 connectionTest?.cancel()
                 cliObserver?.revoke()
                 selectedWasExcluded = false
@@ -399,7 +399,7 @@ final class FlowStore {
     func beginNoteEditing(_ target: NoteTarget) -> Bool {
         guard editingNote == nil, canApplyNote(to: target) else { return false }
         editingNote = target
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
         return true
     }
 
@@ -416,7 +416,7 @@ final class FlowStore {
         updateRow(for: flow)
         refreshRows()
         refreshSelection()
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
     }
 
     var canReplaceForCLI: Bool {
@@ -429,9 +429,29 @@ final class FlowStore {
         }
     }
 
-    private func stoppedContentChangedForCLI() {
+    /// Every change to stopped content goes through here, so a CLI replacement prepared against it goes stale.
+    private func contentChangedForCLI() {
+        guard sessionID == nil else { return }
         cliContentRevision = UUID()
         cliObserver?.stoppedContentChanged()
+    }
+
+    /// The part of a retained flow that changed, which decides whether a content search must check it again.
+    private enum FlowChange { case message, preview, storedBody, releasedBody }
+
+    /// Tells everything that caches or watches a flow that it changed.
+    private func flowChanged(_ id: String, _ change: FlowChange) {
+        valueTrace?.invalidate(id)
+        columnValues.invalidate(id)
+        contentChangedForCLI()
+        let affectsSearch = switch change {
+        case .message: query.hasContent
+        case .preview: query.searchesBodies
+        // A stored record may supply a missing Content-Type without changing the byte count.
+        case .storedBody: query.contentFilter != nil || query.searchesFullBodies
+        case .releasedBody: query.searchesFullBodies
+        }
+        if affectsSearch { invalidateContentMatch(id) }
     }
 
     /// "40 requests", or "12 of 40 shown" while a scope or filter hides some.
@@ -605,7 +625,7 @@ final class FlowStore {
 
     func reset() {
         dismissValueTrace()
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
         resetResponseBaseline()
         editingNote = nil
         replayGeneration = UUID()
@@ -670,7 +690,7 @@ final class FlowStore {
     /// Quit: delete the presentation's complete bodies before the process exits.
     func discardBodiesNow() {
         dismissValueTrace()
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
         replayGeneration = UUID()
         cancelReplays()
         let spools = [replayBodies, bodies].compactMap { $0 } + detachedCaptureSpools.values
@@ -1271,18 +1291,13 @@ final class FlowStore {
             }
         }
         flows[id] = flow
-        if previous != nil {
-            valueTrace?.invalidate(id)
-            columnValues.invalidate(id)
-        }
         metadataFilterMembership.removeValue(forKey: id)
         // Membership can change without the row changing, so every upsert counts as a touch.
         rowChanges.touched.append(id)
         if previous == nil, flow.replayOf != nil { replayCount += 1 }
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        flowChanged(id, .message)
         connectionTest?.observation?.observe(flow, event: event, inserted: previous == nil)
         cliObserver?.observe(flow, event: event, inserted: previous == nil)
-        if query.hasContent { invalidateContentMatch(id) }
         if orderChanged || TrafficRow.needsRefresh(from: previous, to: flow) {
             updateRow(for: flow)
             return (true, headersAccepted)
@@ -1339,10 +1354,7 @@ final class FlowStore {
         let response = take(event.response, into: &flow.response, open: flow.status == nil && flow.response.body == nil)
         guard request || response else { return }
         flows[id] = flow
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.searchesBodies { invalidateContentMatch(id) }
+        flowChanged(id, .preview)
         enforceStreamPreviewLimit()
     }
 
@@ -1363,10 +1375,7 @@ final class FlowStore {
         flow.request.streamPreview = nil
         flow.response.streamPreview = nil
         flows[id] = flow
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.searchesBodies { invalidateContentMatch(id) }
+        flowChanged(id, .preview)
     }
 
     private func size(_ flow: TrafficFlow) -> Int {
@@ -1401,11 +1410,7 @@ final class FlowStore {
         if storedSize(flow) > 0 { storedIDs.insert(record.flowID) }
         else { storedIDs.remove(record.flowID) }
         flows[record.flowID] = flow
-        valueTrace?.invalidate(record.flowID)
-        columnValues.invalidate(record.flowID)
-        // A stored record may supply a missing Content-Type without changing the byte count.
-        if query.contentFilter != nil || query.searchesFullBodies { invalidateContentMatch(record.flowID) }
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        flowChanged(record.flowID, .storedBody)
         guard previousBytes != TrafficRow.bodyBytes(flow[keyPath: side]) else { return false }
         updateRow(for: flow)
         return true
@@ -1429,10 +1434,7 @@ final class FlowStore {
             flow.request.stored = nil
             flow.response.stored = nil
             flows[id] = flow
-            valueTrace?.invalidate(id)
-            columnValues.invalidate(id)
-            if query.contentFilter != nil || query.searchesFullBodies { invalidateContentMatch(id) }
-            if sessionID == nil { stoppedContentChangedForCLI() }
+            flowChanged(id, .storedBody)
         }
     }
 
@@ -1625,14 +1627,11 @@ final class FlowStore {
                 storedBytes -= stored.diskBytes
                 stored.released = true
                 flow[keyPath: path].stored = stored
-                releasedBodies = releasedBodies == Int.max ? Int.max : releasedBodies + 1
+                releasedBodies.countUp()
             }
         }
         flows[id] = flow
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
-        if query.searchesFullBodies { invalidateContentMatch(id) }
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        flowChanged(id, .releasedBody)
     }
 
     private func deleteStoredBodies(of flow: TrafficFlow, evicted: Bool = false) {
@@ -1709,7 +1708,7 @@ final class FlowStore {
                 // Evict dependent replays with their root, so retained links always resolve.
                 for removedID in [id] + (replays[id] ?? []) where removed.insert(removedID).inserted {
                     if removeFlow(removedID, evicted: true) {
-                        evicted = evicted == Int.max ? Int.max : evicted + 1
+                        evicted.countUp()
                     }
                 }
             }
@@ -1723,7 +1722,7 @@ final class FlowStore {
             guard id != selectedID, id != selectedRoot else { continue }
             positions.append(index)
             if removeFlow(id, evicted: true) {
-                evicted = evicted == Int.max ? Int.max : evicted + 1
+                evicted.countUp()
             }
         }
         guard let first = positions.first, let last = positions.last else { return }
@@ -1748,16 +1747,11 @@ final class FlowStore {
         metadataFilterMembership.removeValue(forKey: id)
         rowChanges.removed.append(id)
         guard let removed = flows.removeValue(forKey: id) else { return false }
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
+        flowChanged(id, .message)
+        contentMatches.remove(id)
         if removed.replayOf != nil { replayCount -= 1 }
         if evicted, sessionID != nil, removed.tunnel == nil, !removed.isLocallySent {
             ruleEvictions.insert(id)
-        }
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.hasContent {
-            invalidateContentMatch(id)
-            contentMatches.remove(id)
         }
         adjustScope(removed.appScope, by: -1)
         adjustScope(removed.domainScope, by: -1)
@@ -1780,8 +1774,6 @@ final class FlowStore {
 
     private func releasePreviews(_ id: String) {
         guard previewIDs.remove(id) != nil, var flow = flows[id], size(flow) > 0 else { return }
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
         previewBytes -= flow.rewriteEvidence?.size ?? 0
         flow.rewriteEvidence = nil
         for side in [\TrafficFlow.request, \TrafficFlow.response] {
@@ -1790,11 +1782,17 @@ final class FlowStore {
                 body.kind = .released
                 body.text = nil
                 flow[keyPath: side].body = body
-                released = released == Int.max ? Int.max : released + 1
+                released.countUp()
             }
         }
         flows[id] = flow
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.searchesBodies { invalidateContentMatch(id) }
+        flowChanged(id, .preview)
+    }
+}
+
+private extension Int {
+    /// Adds one, stopping at the largest count.
+    mutating func countUp() {
+        if self < .max { self += 1 }
     }
 }
