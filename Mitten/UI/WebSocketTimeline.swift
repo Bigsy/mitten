@@ -138,16 +138,19 @@ struct WebSocketTimeline: NSViewRepresentable {
             table.selectRowIndexes(row < 0 ? [] : IndexSet(integer: row), byExtendingSelection: false)
         }
 
-        /// The first visible message that stays, and how far it is below the top. Evicting messages above it
-        /// must not move what is being read.
+        /// The first visible message that stays, and how far it is below the top. Evicting messages above it, or
+        /// filtering out those around it, must not move what is being read. When no visible message stays, the
+        /// nearest later one takes the top, or the last one before.
         private func readingPosition(in table: NSTableView, scroll: NSScrollView, keeping next: [WebSocketEvent])
             -> (id: Int, offset: CGFloat)? {
-            guard let first = next.first, !messages.isEmpty else { return nil }
             let visible = scroll.documentVisibleRect
             let range = table.rows(in: visible)
-            guard range.length > 0, range.location < messages.count,
-                  let row = (range.location..<messages.count).first(where: { messages[$0].id >= first.id }) else { return nil }
-            return (messages[row].id, table.rect(ofRow: row).minY - visible.minY)
+            guard range.length > 0, range.location < messages.count else { return nil }
+            let kept = Set(next.lazy.map(\.id))
+            guard let row = (range.location..<messages.count).first(where: { kept.contains(messages[$0].id) }) else {
+                return messages[..<range.location].last { kept.contains($0.id) }.map { ($0.id, 0) }
+            }
+            return (messages[row].id, NSLocationInRange(row, range) ? table.rect(ofRow: row).minY - visible.minY : 0)
         }
 
         private func revealPending(in scroll: NSScrollView) {

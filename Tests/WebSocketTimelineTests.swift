@@ -106,6 +106,30 @@ final class WebSocketTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.visible.first, 60)
     }
 
+    func testFilteringKeepsTheReadingPosition() {
+        let all = messages(1...120)
+        let timeline = Harness(all)
+        defer { timeline.window.close() }
+        timeline.scroll(toRow: 40)
+        XCTAssertEqual(timeline.visible.first, 41)
+
+        // The first visible message goes, and the next one stays where it was: one row from the top.
+        timeline.show(all.filter { $0.id % 2 == 0 })
+        XCTAssertEqual(timeline.visible.prefix(2), [40, 42])
+        timeline.show(all)
+        XCTAssertEqual(timeline.visible.first, 40)
+
+        // No visible message stays: the nearest later one takes the top, or the last one before.
+        timeline.show(all.filter { $0.id < 20 || $0.id > 80 })
+        XCTAssertEqual(timeline.visible.first, 81)
+        timeline.show(all.filter { $0.id < 40 })
+        XCTAssertEqual(timeline.visible.first, 19, "19 was the last message shown before those that went")
+        timeline.show(all)
+        timeline.scroll(toRow: 60)
+        timeline.show(all.filter { $0.id < 40 })
+        XCTAssertEqual(timeline.visible.last, 39)
+    }
+
     func testFollowingShowsEachNewMessageAndStopsWhenTurnedOff() {
         let timeline = Harness(messages(1...50))
         defer { timeline.window.close() }
