@@ -294,6 +294,51 @@ final class TrafficPerformanceTests: XCTestCase {
         XCTAssertTrue(inked, "the method cell drew nothing")
     }
 
+    /// Each batch rebuilds the list of rows, so the list holds one shared object per flow and not a copy of its text.
+    func testTheShownRowsShareTheRetainedObjects() throws {
+        let store = store(rowLimit: 20)
+        store.apply((0..<20).flatMap { exchange($0) }, from: session)
+        let before = store.visibleRows
+        for row in before { XCTAssertTrue(row === store.rows[row.id]) }
+        store.apply(exchange(20), from: session)
+        XCTAssertEqual(store.visibleRows.count, 20)
+        for (old, new) in zip(before.dropFirst(), store.visibleRows) {
+            XCTAssertTrue(old === new, "an untouched row was rebuilt")
+        }
+    }
+
+    /// The store keeps up to 5,000 flows in one dictionary and copies a flow for each event that changes it.
+    /// Fields that most flows leave empty are boxed, which keeps a flow under half of its unboxed 2 KB.
+    func testAFlowStaysSmallInline() {
+        XCTAssertLessThanOrEqual(MemoryLayout<TrafficFlow>.stride, 1024, "box a large field that most flows leave empty")
+    }
+
+    /// A row is an object, so Swift does not write its equality. A field missing from it would leave a stale cell.
+    func testRowEqualityCoversEveryStoredField() {
+        let row = TrafficRow(TrafficFlow(id: "order"), target: nil)
+        XCTAssertEqual(Mirror(reflecting: row).children.compactMap(\.label), [
+            "id", "arrival", "method", "host", "path", "appName", "appIcon", "appHelp", "status", "statusDescription",
+            "started", "ended", "duration", "openTunnelStarted", "size", "bytes", "requestBytes", "responseBytes",
+            "sizeHelp", "transport", "destination", "tools", "ruleDecision", "simulationDetail", "note", "pending",
+            "statusCode", "errored", "mocked", "milliseconds", "hostKey", "accessibilityName",
+        ], "compare the new field in TrafficRow.==, then add it here")
+
+        func changed(_ change: (inout TrafficFlow) -> Void) -> TrafficRow {
+            var flow = TrafficFlow(id: "order", method: "GET", url: "https://api.parcel.test/v1/orders", started: 1)
+            change(&flow)
+            return TrafficRow(flow, target: nil, arrival: 1)
+        }
+        let base = changed { _ in }
+        XCTAssertEqual(base, changed { _ in }, "rows built from the same flow are equal")
+        XCTAssertNotEqual(base, changed { $0.method = "POST" })
+        XCTAssertNotEqual(base, changed { $0.status = 201 })
+        XCTAssertNotEqual(base, changed { $0.ended = 2 })
+        XCTAssertNotEqual(base, changed { $0.note = "Check this" })
+        XCTAssertNotEqual(base, changed { $0.destination = "192.0.2.1:443" })
+        XCTAssertNotEqual(base, changed { $0.mocked = true })
+        XCTAssertNotEqual(base, changed { $0.response.body = .init(kind: .text, text: "{}", byteCount: 2) })
+    }
+
     /// An app's identity is still re-read when its Info.plist changes, and still checked on every call.
     func testAppIdentityFollowsABundleReplacedAtTheSamePath() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mitten-identity-\(UUID().uuidString)")

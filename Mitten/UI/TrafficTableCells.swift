@@ -90,7 +90,9 @@ struct BuiltInTrafficCellContent: Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         guard lhs.column == rhs.column, lhs.selected == rhs.selected, lhs.paused == rhs.paused,
-              lhs.baseline == rhs.baseline, lhs.row == rhs.row else { return false }
+              lhs.baseline == rhs.baseline else { return false }
+        if lhs.row === rhs.row { return true }
+        guard lhs.row == rhs.row else { return false }
         // A captured spelling can change while the row still compares equal under Unicode normalization.
         let a = lhs.row
         let b = rhs.row

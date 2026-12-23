@@ -91,7 +91,12 @@ extension FlowStore {
             visibleRows = order.compactMap { contentMatches.contains($0) ? rows[$0] : nil }
         } else if query.isEmpty && !hasScope {
             if changes.all || !changes.touched.isEmpty || !changes.removed.isEmpty || visibleRows.count != order.count {
-                visibleRows = order.compactMap { rows[$0] }
+                var next: [TrafficRow] = []
+                next.reserveCapacity(order.count)
+                for id in order {
+                    if let row = rows[id] { next.append(row) }
+                }
+                visibleRows = next
             }
         } else {
             func included(_ id: String) -> Bool {

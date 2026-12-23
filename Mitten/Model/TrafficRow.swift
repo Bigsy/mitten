@@ -1,6 +1,8 @@
 import Foundation
 
-struct TrafficRow: Identifiable, Equatable, Sendable {
+/// What the table shows for one flow. Rows never change, so the store, the filtered rows and the table share one
+/// object per flow. Rebuilding a list of thousands of them in every batch then copies pointers.
+final class TrafficRow: Identifiable, Equatable, Sendable {
     let id: String
     let arrival: Int
     let method: String
@@ -34,6 +36,23 @@ struct TrafficRow: Identifiable, Equatable, Sendable {
     /// The domain scope key, so the row's host colour matches the sidebar's dot.
     let hostKey: String
     let accessibilityName: String
+
+    /// Compares every stored field. TrafficPerformanceTests lists them, so a new field cannot be left out.
+    static func == (lhs: TrafficRow, rhs: TrafficRow) -> Bool {
+        if lhs === rhs { return true }
+        return lhs.id == rhs.id && lhs.arrival == rhs.arrival && lhs.method == rhs.method && lhs.host == rhs.host
+            && lhs.path == rhs.path && lhs.appName == rhs.appName && lhs.appIcon == rhs.appIcon
+            && lhs.appHelp == rhs.appHelp && lhs.status == rhs.status && lhs.statusDescription == rhs.statusDescription
+            && lhs.started == rhs.started && lhs.ended == rhs.ended && lhs.duration == rhs.duration
+            && lhs.openTunnelStarted == rhs.openTunnelStarted && lhs.size == rhs.size && lhs.bytes == rhs.bytes
+            && lhs.requestBytes == rhs.requestBytes && lhs.responseBytes == rhs.responseBytes
+            && lhs.sizeHelp == rhs.sizeHelp && lhs.transport == rhs.transport && lhs.destination == rhs.destination
+            && lhs.tools == rhs.tools && lhs.ruleDecision == rhs.ruleDecision
+            && lhs.simulationDetail == rhs.simulationDetail && lhs.note == rhs.note && lhs.pending == rhs.pending
+            && lhs.statusCode == rhs.statusCode && lhs.errored == rhs.errored && lhs.mocked == rhs.mocked
+            && lhs.milliseconds == rhs.milliseconds && lhs.hostKey == rhs.hostKey
+            && lhs.accessibilityName == rhs.accessibilityName
+    }
 
     var hostname: String? { host == "—" ? nil : URLComponents(string: "https://" + host)?.host }
     var urlPath: String? {
