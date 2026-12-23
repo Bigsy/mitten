@@ -107,6 +107,7 @@ struct BreakpointQueue: View {
             if holds.isEmpty {
                 SheetEmptyState(systemImage: "pause.circle", title: "Nothing is paused",
                                 message: "Requests and responses that hit a breakpoint wait here until you resume them.")
+                    .frame(maxHeight: .infinity)
             } else {
                 holdList
                 SheetRule()
@@ -118,8 +119,7 @@ struct BreakpointQueue: View {
                 }
             }
         }
-        // The width stays put so the popover only grows or shrinks downward as holds come and go.
-        .frame(width: 575, height: holds.isEmpty ? nil : 475, alignment: .topLeading)
+        .resizableSheet(.pausedTraffic)
         .background(Theme.canvas)
         .onChange(of: holds.map(\.id), initial: true) {
             if !holds.contains(where: { $0.id == selection }) { selection = holds.first?.id }

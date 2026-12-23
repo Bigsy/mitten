@@ -26,8 +26,7 @@ struct TrafficWindow: View {
     @State var inspectionNotice: String?
     @State var inspectionDisabling = false
     @State var mockTask: Task<Void, Never>?
-    @State private var breakpointQueue = false
-    @State private var breakpointSelection: BreakpointHold.ID?
+    @State var breakpointSelection: BreakpointHold.ID?
     @State var previewHolds: [BreakpointHold] = []
     @State var previewLive = false
     @State var previewPaused = false
@@ -118,13 +117,10 @@ struct TrafficWindow: View {
 
     var store: FlowStore { capture.store }
     var holds: [BreakpointHold] { options.preview ? previewHolds : capture.engineControl?.breakpointHolds ?? [] }
-    var comparisonParentSize: CGSize {
+    var sheetParent: SheetParent {
         // A preview may present its sheet before AppKit finishes sizing the parent.
-        guard !options.preview, let window = launch.inspectorWindow else { return options.size }
-        let size = window.contentLayoutRect.size
-        guard let screen = window.screen else { return size }
-        let visibleSize = screen.visibleFrame.size
-        return CGSize(width: min(size.width, visibleSize.width), height: min(size.height, visibleSize.height))
+        options.preview ? SheetParent(fallback: options.size)
+            : SheetParent(window: launch.inspectorWindow, fallback: options.size, defaults: .standard)
     }
     private var savedRuleCount: Int {
         #if DEBUG
@@ -140,7 +136,7 @@ struct TrafficWindow: View {
     var offlineOnly: Bool { showingInvitation || capture.isParcelSample }
     var canEditRequests: Bool { canOpenFiles && !offlineOnly && launch.parcelSampleRequest == nil }
     private var modalBusy: Bool {
-        !canOpenFiles || sampleConfirmation != nil || !sheets.isEmpty || !alerts.isEmpty || breakpointQueue ||
+        !canOpenFiles || sampleConfirmation != nil || !sheets.isEmpty || !alerts.isEmpty ||
         store.baselineComparison != nil
     }
     private var blocksPicking: Bool { modalBusy || offlineOnly || !capture.capturesApps }
@@ -452,15 +448,12 @@ struct TrafficWindow: View {
             if let status = simulationStopStatus {
                 StopSimulationButton(status: status, action: stopSimulation)
             }
-            if !holds.isEmpty || breakpointQueue {
+            if !holds.isEmpty {
                 Button { showBreakpoints() } label: {
                     Label("Paused · \(holds.count)", systemImage: "pause.circle.fill")
                 }
                 .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
                 .accessibilityIdentifier("paused-traffic")
-                .popover(isPresented: $breakpointQueue, arrowEdge: .bottom) {
-                    BreakpointQueue(holds: holds, selection: $breakpointSelection, act: actOnBreakpoint)
-                }
             }
         }
     }
@@ -526,7 +519,7 @@ struct TrafficWindow: View {
     private var content: some View {
         contentWithSheets
         .sheet(item: baselineSheet) { pair in
-            BaselineComparisonSheet(store: store, pair: pair, parentSize: comparisonParentSize)
+            BaselineComparisonSheet(store: store, pair: pair)
         }
         // A mock or request still being prepared belongs to the row the user has left.
         .onChange(of: store.selectedID) { requestTask?.cancel(); mockTask?.cancel() }
@@ -595,6 +588,7 @@ struct TrafficWindow: View {
 
     private var contentWithWindowState: some View {
         content
+        .environment(\.sheetParent, sheetParent)
         .background { InspectorWindowReference(launch: launch).frame(width: 0, height: 0) }
         .background {
             if Self.tracksVisibility {
@@ -688,7 +682,7 @@ struct TrafficWindow: View {
               let window = button.window, window === launch.inspectorWindow,
               store.beginNoteEditing(target) else { return }
         let generation = capture.windowGeneration
-        let editor = FlowNoteEditor(text: store.flows[id]?.note ?? "") { [capture] text in
+        let editor = FlowNoteEditor(text: store.flows[id]?.note ?? "", parent: sheetParent) { [capture] text in
             guard capture.windowGeneration == generation else { throw FlowStore.NoteError.expired }
             try capture.store.applyNote(text, to: target)
         }
@@ -714,10 +708,10 @@ struct TrafficWindow: View {
 
     func showBreakpoints(_ id: BreakpointHold.ID? = nil) {
         if let id { breakpointSelection = id }
-        breakpointQueue = true
+        if !sheets.contains(where: \.isPausedTraffic) { sheets.present(.pausedTraffic) }
     }
 
-    private func actOnBreakpoint(_ id: BreakpointHold.ID, _ action: BreakpointAction) async throws {
+    func actOnBreakpoint(_ id: BreakpointHold.ID, _ action: BreakpointAction) async throws {
         if options.preview {
             previewHolds.removeAll { $0.id == id }
             return

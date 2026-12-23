@@ -155,11 +155,14 @@ struct RewriteRuleEditor: View {
             .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
             .disabled(previewOnly || !valid || (enabled && !canEnable))
         }
-        .frame(width: 620, height: 505)
+        .resizableSheet(.rewrite)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
         .task(id: currentEdit) { await preview(currentEdit) }
     }
+
+    /// The replacement and its preview each take a share of the height left once the whole form fits.
+    private static func spareHeight(in height: CGFloat) -> CGFloat { max(0, height - 500) * 0.45 }
 
     private var scopeFields: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -249,7 +252,7 @@ struct RewriteRuleEditor: View {
             if !edit.remove {
                 if edit.kind == .json {
                     ReplayTextEditor(text: $edit.value, label: valueTitle)
-                        .frame(height: 58)
+                        .containerRelativeFrame(.vertical) { height, _ in 58 + Self.spareHeight(in: height) }
                         .flatField()
                         .accessibilityIdentifier("rewrite-value")
                 } else {
@@ -285,7 +288,7 @@ struct RewriteRuleEditor: View {
                     switch preview {
                     case .change(let before, let after):
                         RewriteValuesView(kind: result.edit.kind, before: before, after: after)
-                            .frame(height: 120)
+                            .containerRelativeFrame(.vertical) { height, _ in 120 + Self.spareHeight(in: height) }
                     case .unchanged(let message), .unavailable(let message):
                         SheetNote(message)
                     }

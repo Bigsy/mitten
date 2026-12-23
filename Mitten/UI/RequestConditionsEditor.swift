@@ -227,7 +227,7 @@ private struct RequestConditionsEditor: View {
             .disabled(problem != nil)
             .accessibilityIdentifier("condition-apply")
         }
-        .frame(width: 674, height: 404)
+        .resizableSheet(.conditions)
     }
 
     private var rows: some View {

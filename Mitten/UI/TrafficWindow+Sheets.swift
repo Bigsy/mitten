@@ -45,6 +45,7 @@ extension TrafficWindow {
         case watchPorts
         case cliAccess(CLIAccessSheet.Request)
         case redactedReport(RedactedReportSession)
+        case pausedTraffic
 
         var id: String {
             switch self {
@@ -61,6 +62,7 @@ extension TrafficWindow {
             case .watchPorts: "watchPorts"
             case .cliAccess: "cliAccess"
             case .redactedReport(let session): "redactedReport:" + session.id.uuidString
+            case .pausedTraffic: "pausedTraffic"
             }
         }
 
@@ -77,6 +79,11 @@ extension TrafficWindow {
         var project: ProjectSheet? {
             guard case .project(let sheet) = self else { return nil }
             return sheet
+        }
+
+        var isPausedTraffic: Bool {
+            guard case .pausedTraffic = self else { return false }
+            return true
         }
     }
 
@@ -152,11 +159,10 @@ extension TrafficWindow {
             WatchPortsSheet(capture: capture)
             #endif
         case .rules:
-            let parentSize = launch.inspectorWindow?.contentLayoutRect.size ?? options.size
             #if DEBUG
-            SavedRuleList(capture: capture, parentSize: parentSize, fixture: savedRulesPreview)
+            SavedRuleList(capture: capture, fixture: savedRulesPreview)
             #else
-            SavedRuleList(capture: capture, parentSize: parentSize)
+            SavedRuleList(capture: capture)
             #endif
         case .breakpointRule(let rule): BreakpointRuleEditor(rule: rule, capture: capture)
         case .project(.setup(let window, let instance)):
@@ -167,8 +173,9 @@ extension TrafficWindow {
         case .project(.details(let details)):
             LocalProjectDetailsSheet(details: details, active: capture.localProjectDetails?.id == details.id)
         case .redactedReport(let session):
-            RedactedReportSheet(session: session, parentSize: comparisonParentSize,
+            RedactedReportSheet(session: session,
                                 save: session.isPreview ? { saveRedactedReport(session) } : nil)
+        case .pausedTraffic: BreakpointQueue(holds: holds, selection: $breakpointSelection, act: actOnBreakpoint)
         case .certificate: EmptyView()
         }
     }

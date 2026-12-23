@@ -49,7 +49,6 @@ struct TrafficInspector: View {
     var rules = RuleActions()
     var original: (() -> Void)?
     var comparison: ResponseComparison?
-    var comparisonParentSize: (() -> CGSize)?
     var showParcelClue = false
     var guideComparisonRequest = 0
     var didCompare: (() -> Void)?
@@ -246,7 +245,7 @@ struct TrafficInspector: View {
             if !showingContent {
                 ProgressView("Checking request…").padding(20)
             } else if let comparison {
-                ResponseComparisonView(comparison: comparison, parentSize: comparisonParentSize?())
+                ResponseComparisonView(comparison: comparison)
             }
         }
         #if DEBUG

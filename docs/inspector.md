@@ -61,6 +61,10 @@ Select an HTTP exchange and click the duration at the right of the inspector hea
 
 **Unknown** means the recording lacks evidence for the phase. For example, a connection can open before the request begins, or concurrent HTTP/2 streams can share setup. HAR imports, local replays and synthetic responses may have only an elapsed time. Native recordings retain observed timing information in both save modes. These measurements describe the proxy’s view of the exchange. Client rendering time and separate DNS timing are unavailable.
 
+## Resize a sheet
+
+Drag an edge of an editor, comparison or list sheet to resize it. New Request, the rule editors, **Paused Traffic**, GraphQL **Details…** and flow notes all resize, and extra height goes to the body or list. Mitten remembers the size of each kind of sheet on this Mac. Until you resize one, it opens at a size based on the main window.
+
 ## Focus on an app
 
 During All Apps capture, choose **Pick App…** from the menu bar and click a window. Pin an app or domain in the sidebar to find it again. Filters only change which rows you see.

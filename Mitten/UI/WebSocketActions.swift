@@ -224,7 +224,7 @@ private struct WebSocketEditor: View {
             .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
             .disabled(payload == nil || original?.canResend == false || (held && original?.payload == payload))
         }
-        .frame(width: 540, height: 385)
+        .resizableSheet(.webSocketMessage)
         .disabled(pending)
         .interactiveDismissDisabled(pending || held)
         .onChange(of: draft) { problem = nil }

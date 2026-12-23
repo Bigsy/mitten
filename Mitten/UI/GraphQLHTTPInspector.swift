@@ -45,16 +45,17 @@ struct GraphQLHTTPInspector: View {
                 .disabled(inspection == nil)
                 .fixedSize()
                 .accessibilityIdentifier("graphql-details")
-                .popover(isPresented: $showingDetails, arrowEdge: .top) {
+                .sheet(isPresented: $showingDetails) {
                     Group {
                         if let inspection {
                             GraphQLHTTPDetails(inspection: inspection, transportStatus: transportStatus, importedFromHAR: job.flow.importedFromHAR) {
                                 showingDetails = false
                             }
                         } else {
-                            ProgressView("Reading GraphQL…").frame(width: 560, height: 400)
+                            ProgressView("Reading GraphQL…")
                         }
                     }
+                    .resizableSheet(.graphQL)
                     .foregroundStyle(Theme.ink)
                     .background(Theme.inspector)
                 }
@@ -130,7 +131,6 @@ private struct GraphQLHTTPDetails: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(width: 570, height: 440)
     }
 
     @ViewBuilder private var requestSection: some View {
@@ -224,8 +224,9 @@ private struct GraphQLDetailValue: View {
             Text(label).font(Theme.control.weight(.medium))
             Group {
                 if let prepared, prepared.0.utf8.elementsEqual(text.utf8) {
+                    // Long values scroll inside their box. A taller sheet gives them more room.
                     SelectablePayload(payload: prepared.1, label: label)
-                        .frame(height: prepared.2)
+                        .containerRelativeFrame(.vertical) { height, _ in min(prepared.2, max(190, height * 0.45)) }
                 } else {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 52)
                 }
@@ -237,7 +238,7 @@ private struct GraphQLDetailValue: View {
             let result = await offMain { [text, json] in
                 let payload = FormattedPayload.format(text: text, whole: true, raw: !json).forDisplay()
                 let lines = payload.string.utf8.reduce(1) { $0 + ($1 == 10 ? 1 : 0) }
-                return (payload, CGFloat(min(190, max(52, lines * 16 + 16))))
+                return (payload, CGFloat(max(52, lines * 16 + 16)))
             }
             guard !Task.isCancelled else { return }
             prepared = (text, result.0, result.1)

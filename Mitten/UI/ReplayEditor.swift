@@ -46,7 +46,7 @@ struct ReplayEditor: View {
                     .task { focusedField = draft.originalID == nil ? .url : .method }
             }
         }
-        .frame(width: 660, height: 580)
+        .resizableSheet(.request)
         .background(Theme.canvas)
         .fileImporter(isPresented: $choosingImportFile, allowedContentTypes: [.json], allowsMultipleSelection: false,
                       onCompletion: openImport, onCancellation: cancelImport)

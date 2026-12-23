@@ -289,7 +289,6 @@ extension TrafficWindow {
                                 rules: ruleActions(for: flow),
                                 original: flow.replayOf.map { id in { store.selectOriginal(id) } },
                                 comparison: ResponseComparison(replay: flow, in: store),
-                                comparisonParentSize: { comparisonParentSize },
                                 showParcelClue: capture.isParcelSample && !parcelGuideHidden && slipOpened && !parcelDelivered,
                                 guideComparisonRequest: compareSampleRequest,
                                 didCompare: capture.isParcelSample ? { parcelDelivered = true } : nil,

@@ -66,7 +66,7 @@ struct MockEditor: View {
             }.keyboardShortcut(.defaultAction)
             .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
         }
-        .frame(width: 620, height: 580)
+        .resizableSheet(.mock)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
         .onDisappear { try? draft.staged?.cancel() }

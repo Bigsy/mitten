@@ -258,7 +258,7 @@ struct NetworkSimulationEditor: View {
             .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
             .disabled(previewOnly || (draft.enabled && rule != nil && !canEnable))
         }
-        .frame(width: 610, height: draft.settings.mode == .shape ? 480 : 560)
+        .resizableSheet(.simulation)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
     }

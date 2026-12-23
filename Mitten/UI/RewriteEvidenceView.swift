@@ -34,7 +34,7 @@ struct RewriteEvidenceView: View {
                         Button("Done") { showingValues = false }.keyboardShortcut(.cancelAction)
                             .buttonStyle(FlatButtonStyle(height: 28))
                     }
-                    .frame(width: 640, height: 400)
+                    .resizableSheet(.rewriteComparison)
                 }
                 #if DEBUG
                 .onAppear {

@@ -69,19 +69,25 @@ struct FlowNoteLine {
 /// A plain-text AppKit editor with a key-view loop owned by the sheet.
 @MainActor
 final class FlowNoteEditor: NSObject, NSTextViewDelegate {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 282),
-                          styleMask: [.titled], backing: .buffered, defer: false)
+    let window: NSWindow
     private let field = NoteTextView()
     private let cancelButton = SheetButton(title: "Cancel", target: nil, action: nil)
     private let applyButton = SheetButton(title: "Apply", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "")
     private let apply: (String) throws -> Void
+    private let parent: SheetParent
     private var current = true
 
-    init(text: String, apply: @escaping (String) throws -> Void) {
+    init(text: String, parent: SheetParent, apply: @escaping (String) throws -> Void) {
         self.apply = apply
+        self.parent = parent
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: parent.openingSize(for: .note)),
+                          styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         super.init()
         window.isReleasedWhenClosed = false
+        window.contentMinSize = ResizableSheet.note.minimum
+        NotificationCenter.default.addObserver(self, selector: #selector(resized),
+                                               name: NSWindow.didEndLiveResizeNotification, object: window)
         window.title = "Flow Note"
         window.backgroundColor = NSColor(named: "TrafficCanvas")
         let title = NSTextField(labelWithString: "Flow note")
@@ -113,6 +119,9 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
         controls.orientation = .horizontal
         controls.spacing = 8
 
+        // The note takes the height the other rows don't need.
+        editor.setContentHuggingPriority(.init(1), for: .vertical)
+        for row in [title, help, status] { row.setContentHuggingPriority(.required, for: .vertical) }
         let content = NSView()
         window.contentView = content
         for view in [details, controls] {
@@ -124,7 +133,8 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
             details.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
             details.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
             editor.widthAnchor.constraint(equalTo: details.widthAnchor),
-            editor.heightAnchor.constraint(equalToConstant: 140),
+            editor.heightAnchor.constraint(greaterThanOrEqualToConstant: 80),
+            details.bottomAnchor.constraint(equalTo: controls.topAnchor, constant: -12),
             status.widthAnchor.constraint(equalTo: details.widthAnchor),
             controls.trailingAnchor.constraint(equalTo: details.trailingAnchor),
             controls.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
@@ -192,6 +202,10 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         if current { status.stringValue = "" }
+    }
+
+    @objc private func resized() {
+        if let size = window.contentView?.frame.size { parent.remember(size, for: .note) }
     }
 
     @objc private func submit() {

@@ -110,7 +110,6 @@ final class RedactedReportSession {
 
 struct RedactedReportSheet: View {
     let session: RedactedReportSession
-    let parentSize: CGSize
     let save: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
@@ -162,8 +161,7 @@ struct RedactedReportSheet: View {
                     .accessibilityIdentifier("report-save")
             }
         }
-        .frame(width: min(940, max(620, parentSize.width - 40)),
-               height: min(630, max(420, parentSize.height - 60)))
+        .resizableSheet(.report)
         .onDisappear { session.cancel() }
     }
 }

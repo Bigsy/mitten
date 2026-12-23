@@ -3,11 +3,10 @@ import SwiftUI
 struct BaselineComparisonSheet: View {
     let store: FlowStore
     let pair: BaselineComparison.Pair
-    let parentSize: CGSize
 
     var body: some View {
         if let open = store.baselineComparison, open.pair == pair {
-            ResponseComparisonView(comparison: open.responses, parentSize: parentSize, acceptsBodyResult: { section, bodies in
+            ResponseComparisonView(comparison: open.responses, acceptsBodyResult: { section, bodies in
                 store.isCurrentBaselineComparison(pair, section: section, bodies: bodies)
             })
             .id(pair.id)
@@ -64,7 +63,6 @@ struct ResponseComparisonView: View {
     }
 
     let comparison: ResponseComparison
-    let parentSize: CGSize?
     let acceptsBodyResult: (ResponseComparison.Section, BodyPair) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var section: ResponseComparison.Section
@@ -72,10 +70,9 @@ struct ResponseComparisonView: View {
     @State private var exclusions: JSONExclusions
     @State private var results: BodyResults?
 
-    init(comparison: ResponseComparison, parentSize: CGSize? = nil,
+    init(comparison: ResponseComparison,
          acceptsBodyResult: @escaping (ResponseComparison.Section, BodyPair) -> Bool = { _, _ in true }) {
         self.comparison = comparison
-        self.parentSize = parentSize
         self.acceptsBodyResult = acceptsBodyResult
         var initial = comparison.initialSection
         var initialMode = BodyMode.text
@@ -155,13 +152,7 @@ struct ResponseComparisonView: View {
         .font(Theme.control)
         .foregroundStyle(Theme.ink)
         .background(Theme.inspector)
-        .frame(minWidth: 620,
-               idealWidth: parentSize.map { min(max($0.width - 72, 620), 1_000) } ?? 1_000,
-               maxWidth: 1_600,
-               minHeight: 360,
-               idealHeight: parentSize.map { min(max($0.height - 64, 360), 700) } ?? 700,
-               maxHeight: 1_100)
-        .presentationSizing(.fitted)
+        .resizableSheet(.comparison)
         .task(id: input) { await compareBody(input) }
     }
 
