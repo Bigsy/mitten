@@ -1,6 +1,29 @@
 import Foundation
 
 extension FlowStore {
+    /// A sent body waiting for room on disk.
+    struct OutgoingReplayBody {
+        let bytes: Int
+        let body: Data?
+        let reader: BodyReader?
+        let coding: String?
+        let deadline: DispatchTime
+    }
+
+    struct ReplayJob {
+        var task: URLSessionTask?
+        var writer: Task<Void, Never>?
+        var requestBudget = 0
+        var responseBudget: Int
+        var outgoing: OutgoingReplayBody?
+        var cancelled = false
+
+        var budget: Int { requestBudget + responseBudget }
+    }
+
+    var checkingCaptureFiles: Bool { retirements.checkingCaptureFiles }
+    var reservedReplayBytes: Int { replayJobs.values.reduce(retirements.bytes - replacementOverlapBytes) { $0 + $1.budget } }
+    var replacementOverlapBytes: Int { retirements.overlapBytes }
     private var availableReplayBytes: Int { checkingCaptureFiles ? 0 : max(0, storedLimit - storedBytes - reservedReplayBytes) }
     // Only live rows can queue outgoing retention. Row eviction cancels the intent.
     private var queuedReplayBytes: Int { replayJobs.values.reduce(0) { $0 + ($1.outgoing?.bytes ?? 0) } }
@@ -213,7 +236,7 @@ extension FlowStore {
             }
             let destination = ReplayBodyDestination(spool: spool, row: id, side: .request, diskBudget: outgoing.bytes)
             // Move the source and reserve the new file in the same main-queue turn.
-            if let replace { overlap = replace }
+            if let replace { retirements.allowOverlap(replace) }
             replayJobs[id]?.outgoing = nil
             replayJobs[id]?.requestBudget = outgoing.bytes
             replayJobs[id]?.writer = Task.detached(priority: .utility) { [weak self] in
@@ -226,12 +249,12 @@ extension FlowStore {
         // Use each scheduled release for at most one queued allocation. An intent's own
         // reader cannot close while it waits for the copy, so it needs the replacement slot.
         let sources = Set(waiting.compactMap { replayJobs[$0]?.outgoing?.reader?.file })
-        let independent = retiringBodies.reduce(0) { sum, item in
-            sum + (item.key == overlap || sources.contains(item.key) ? 0 : max(0, item.value.bytes - item.value.exportBytes))
+        let independent = retirements.files.reduce(0) { sum, item in
+            sum + (item.key == retirements.overlap || sources.contains(item.key) ? 0 : max(0, item.value.bytes - item.value.exportBytes))
         }
         let cancelled = replayJobs.values.reduce(0) { $0 + ($1.cancelled ? $1.budget : 0) }
         var projected = storedLimit - storedBytes - reservedReplayBytes + independent + cancelled
-        var canProjectReplacement = overlap == nil
+        var canProjectReplacement = retirements.overlap == nil
         var nextDeadline: DispatchTime?
         for id in waiting {
             guard let outgoing = replayJobs[id]?.outgoing else { continue }
@@ -262,20 +285,14 @@ extension FlowStore {
         }
     }
 
-    private func replaceableSource(for reader: BodyReader) -> RetiringBody? {
-        guard overlap == nil, let source = retiringBodies[reader.file], source.evicted,
+    private func replaceableSource(for reader: BodyReader) -> BodyRetirements.File? {
+        guard retirements.overlap == nil, let source = retirements.files[reader.file], source.evicted,
               source.exportBytes == 0, source.bytes <= replacementOverlapLimit else { return nil }
         return source
     }
 
     private var outgoingFailure: StoredBody.Reason {
-        let cleanupFailed = retiringBodies.values.contains {
-            switch $0.state {
-            case .failed, .retrying: return true
-            case .removing, .unlinked: return false
-            }
-        }
-        return cleanupFailed ? .writeFailed : .sessionLimit
+        retirements.cleanupFailed ? .writeFailed : .sessionLimit
     }
 
     private func rejectOutgoing(_ id: String, reason: StoredBody.Reason) {
@@ -331,8 +348,8 @@ extension FlowStore {
             replayJobs[id]?.responseBudget = 0
         }
         if let destination, budget > 0, !live || (record?.bytes ?? 0) == 0 {
-            retireFile(destination.name, bytes: record.flatMap { $0.bytes > 0 ? $0.diskBytes : nil } ?? budget,
-                       in: destination.spool)
+            retirements.retire(destination.name, bytes: record.flatMap { $0.bytes > 0 ? $0.diskBytes : nil } ?? budget,
+                               in: destination.spool)
         }
         if live, let record, store(record, urlSessionDelivered: side == .response ? true : nil) { refreshRows() }
         removeSettledReplay(id)
