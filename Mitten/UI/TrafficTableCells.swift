@@ -198,16 +198,6 @@ private struct TrafficCellLine {
         return style
     }()
 
-    private static var lineHeights: [NSFont: CGFloat] = [:]
-
-    /// One line of `font`, as string drawing measures it. Measuring every cell's text costs more than drawing it.
-    private static func lineHeight(_ font: NSFont) -> CGFloat {
-        if let cached = lineHeights[font] { return cached }
-        let height = ceil(NSAttributedString(string: "Ag", attributes: [.font: font]).size().height)
-        lineHeights[font] = height
-        return height
-    }
-
     private static var badgeWidths: [String: CGFloat] = [:]
 
     /// Status badges repeat a handful of strings, so their widths are measured once.
@@ -254,24 +244,13 @@ private struct TrafficCellLine {
     private static func textPiece(_ string: NSAttributedString, font: NSFont, measured: Bool = false, flexible: Bool = true,
                                   help: String? = nil, spoken: String? = nil) -> Piece {
         let width = measured ? ceil(string.size().width) : unmeasured
-        return Piece(kind: .text(string), size: CGSize(width: width, height: lineHeight(font)),
+        return Piece(kind: .text(string), size: CGSize(width: width, height: CellArt.lineHeight(font)),
                      flexible: flexible, help: help, spoken: spoken ?? string.string)
-    }
-
-    private static var symbols: [String: NSImage] = [:]
-
-    private static func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
-        let key = "\(name)/\(size)/\(weight.rawValue)"
-        if let cached = symbols[key] { return cached }
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: weight))
-        if let image { symbols[key] = image }
-        return image
     }
 
     private static func symbolPiece(_ name: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor,
                                     help: String? = nil, spoken: String? = nil) -> Piece {
-        let image = symbol(name, size: size, weight: weight)
+        let image = CellArt.symbol(name, size: size, weight: weight)
         return Piece(kind: .symbol(image, color: color), size: image?.size ?? .zero, help: help, spoken: spoken)
     }
 
@@ -315,7 +294,7 @@ private struct TrafficCellLine {
             if let decision = row.ruleDecision {
                 let color = ink(Theme.Native.purple)
                 let label = Self.text(decision.shortID, font: Theme.Native.meta, color: color)
-                let image = Self.symbol(decision.symbol, size: 11)
+                let image = CellArt.symbol(decision.symbol, size: 11)
                 let size = label.size()
                 let width = (image?.size.width ?? 0) + 3 + ceil(size.width) + 8
                 pieces.append(Piece(kind: .chip(image, label, color: color),
@@ -361,7 +340,7 @@ private struct TrafficCellLine {
                     .font: Theme.Native.meta, .foregroundColor: ink(Theme.durationHue(milliseconds: nil).native),
                     .paragraphStyle: Self.trailingParagraph]
                 pieces = [Piece(kind: .elapsed(since: start, attributes: attributes),
-                                size: CGSize(width: Self.unmeasured, height: Self.lineHeight(Theme.Native.meta)), flexible: true)]
+                                size: CGSize(width: Self.unmeasured, height: CellArt.lineHeight(Theme.Native.meta)), flexible: true)]
             } else {
                 figure(row.duration, Theme.durationHue(milliseconds: row.milliseconds).native)
             }
@@ -452,21 +431,21 @@ private struct TrafficCellLine {
                 shown.draw(with: NSRect(x: frame.minX + 5, y: snap(bounds.midY - height / 2), width: room, height: height),
                            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
             case .symbol(let image, let color):
-                if let image { Self.tinted(image, color: color, in: frame, scale: scale) }
+                if let image { CellArt.tinted(image, color: color, in: frame, scale: scale) }
             case .icon(let source, let name, let emphasized):
                 let key = Self.iconKey(source, name: name, emphasized: emphasized, scale: scale)
                 let size = frame.size
-                if let art = Self.bitmap(key, size: size, scale: scale, draw: {
+                if let art = CellArt.bitmap(key, size: size, scale: scale, draw: {
                     Self.drawIcon(source, name: name, emphasized: emphasized, in: NSRect(origin: .zero, size: size), scale: scale)
                 }) {
-                    Self.blit(art, in: frame)
+                    CellArt.blit(art, in: frame)
                 }
             case .chip(let image, let label, let color):
                 color.withAlphaComponent(0.2).setFill()
                 NSBezierPath(roundedRect: frame, xRadius: 4, yRadius: 4).fill()
                 var x = frame.minX + 4
                 if let image {
-                    Self.tinted(image, color: color, in: NSRect(x: x, y: snap(bounds.midY - image.size.height / 2),
+                    CellArt.tinted(image, color: color, in: NSRect(x: x, y: snap(bounds.midY - image.size.height / 2),
                                                                 width: image.size.width, height: image.size.height), scale: scale)
                     x += image.size.width + 3
                 }
@@ -477,76 +456,17 @@ private struct TrafficCellLine {
         }
     }
 
-    private static var bitmaps: [String: CGImage] = [:]
-
-    /// Small art rendered once for a colour and scale. Tinting a template or scaling an app icon afresh
-    /// for every cell costs more than the rest of the row. `draw` works in an unflipped space of `size` points.
-    private static func bitmap(_ key: String, size: CGSize, scale: CGFloat, draw: () -> Void) -> CGImage? {
-        if let cached = bitmaps[key] { return cached }
-        guard size.width > 0, size.height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: Int((size.width * scale).rounded(.up)),
-                                      height: Int((size.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        draw()
-        NSGraphicsContext.restoreGraphicsState()
-        guard let image = context.makeImage() else { return nil }
-        if bitmaps.count >= 256 { bitmaps.removeAll(keepingCapacity: true) }
-        bitmaps[key] = image
-        return image
-    }
-
-    /// Draws a cached bitmap upright in the flipped cell.
-    private static func blit(_ image: CGImage, in rect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.saveGState()
-        context.translateBy(x: rect.minX, y: rect.maxY)
-        context.scaleBy(x: 1, y: -1)
-        context.draw(image, in: CGRect(origin: .zero, size: rect.size))
-        context.restoreGState()
-    }
-
-    /// A dynamic colour as it resolves in the appearance being drawn, to key cached art.
-    private static func resolved(_ color: NSColor) -> UInt32 {
-        guard let color = color.usingColorSpace(.sRGB) else { return 0 }
-        func channel(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
-        return channel(color.redComponent) << 24 | channel(color.greenComponent) << 16
-            | channel(color.blueComponent) << 8 | channel(color.alphaComponent)
-    }
-
-    private static func tinted(_ image: NSImage, color: NSColor, in rect: NSRect, scale: CGFloat) {
-        let key = "symbol|\(ObjectIdentifier(image).hashValue)|\(resolved(color))|\(scale)"
-        let size = rect.size
-        if let art = bitmap(key, size: size, scale: scale, draw: { fill(image, in: NSRect(origin: .zero, size: size), with: color) }) {
-            blit(art, in: rect)
-        }
-    }
-
-    /// Paints a template image in one colour, in an unflipped context.
-    private static func fill(_ image: NSImage, in rect: NSRect, with color: NSColor) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        var proposed = rect
-        guard let mask = image.cgImage(forProposedRect: &proposed, context: NSGraphicsContext.current, hints: nil) else { return }
-        context.saveGState()
-        context.clip(to: rect, mask: mask)
-        context.setFillColor(color.cgColor)
-        context.fill(rect)
-        context.restoreGState()
-    }
-
     private static func iconKey(_ source: AppIconSource, name: String, emphasized: Bool, scale: CGFloat) -> String {
-        let ink = emphasized ? resolved(Theme.Native.onSelection) : 0
+        let ink = emphasized ? CellArt.resolved(Theme.Native.onSelection) : 0
         switch source {
         case .bundle(let id, let path):
             // An app that is not installed falls back to its monogram, which depends on the name.
             return "bundle|\(id)|\(path ?? "")|\(name)|\(ink)|\(scale)"
-        case .terminal: return "terminal|\(ink == 0 ? resolved(Theme.Native.secondary) : ink)|\(scale)"
-        case .mitten: return "mitten|\(ink == 0 ? resolved(Theme.Native.live) : ink)|\(scale)"
+        case .terminal: return "terminal|\(ink == 0 ? CellArt.resolved(Theme.Native.secondary) : ink)|\(scale)"
+        case .mitten: return "mitten|\(ink == 0 ? CellArt.resolved(Theme.Native.live) : ink)|\(scale)"
         case .fallback:
             let hue = Theme.appHueName(for: name)
-            return "monogram|\(name.first.map(String.init) ?? "")|\(hue)|\(ink == 0 ? resolved(hue.native) : ink)|\(scale)"
+            return "monogram|\(name.first.map(String.init) ?? "")|\(hue)|\(ink == 0 ? CellArt.resolved(hue.native) : ink)|\(scale)"
         }
     }
 
@@ -563,13 +483,13 @@ private struct TrafficCellLine {
                 drawMonogram(name, ink: ink, in: rect)
             }
         case .terminal:
-            if let image = symbol("terminal", size: rect.width * 0.85, weight: .medium) {
+            if let image = CellArt.symbol("terminal", size: rect.width * 0.85, weight: .medium) {
                 let size = image.size
-                fill(image, in: NSRect(x: snap(rect.midX - size.width / 2), y: snap(rect.midY - size.height / 2),
+                CellArt.fill(image, in: NSRect(x: snap(rect.midX - size.width / 2), y: snap(rect.midY - size.height / 2),
                                        width: size.width, height: size.height), with: ink ?? Theme.Native.secondary)
             }
         case .mitten:
-            if let image = NSImage(named: "KittenTemplate") { fill(image, in: rect.insetBy(dx: 1, dy: 1), with: ink ?? Theme.Native.live) }
+            if let image = NSImage(named: "KittenTemplate") { CellArt.fill(image, in: rect.insetBy(dx: 1, dy: 1), with: ink ?? Theme.Native.live) }
         case .fallback:
             drawMonogram(name, ink: ink, in: rect)
         }
