@@ -12,7 +12,7 @@ struct MockEditor: View {
         SheetScaffold(title: isNew ? "New Mock" : "Edit Mock", subtitle: draft.appTitle) {
             VStack(alignment: .leading, spacing: 14) {
                 RuleMatchFields(target: $draft.target, conditions: $draft.conditions)
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .bottom, spacing: 16) {
                     VStack(alignment: .leading, spacing: 5) {
                         FieldLabel("Status")
                         TextField("Status", text: $draft.status).lineField()
@@ -97,11 +97,8 @@ struct RuleMatchFields: View {
                     FieldLabel("Request")
                     Spacer()
                     if let conditions { RequestConditionsButton(conditions: conditions, allowsJSON: true) }
-                    Picker("Match", selection: $target.isPattern) {
-                        Text("Exact URL").tag(false)
-                        Text("Host and path").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    FlatSegments("Match", selection: $target.isPattern,
+                                 [FlatChoice("Exact URL", false), FlatChoice("Host and path", true)])
                 }
             }
             if target.isPattern {
@@ -110,12 +107,9 @@ struct RuleMatchFields: View {
                         TextField("Method", text: $target.method).lineField().frame(width: 90)
                             .help("Leave empty to match any method.")
                     }
-                    Picker("Scheme", selection: $target.scheme) {
-                        Text("Any").tag("")
-                        Text("HTTP").tag("http")
-                        Text("HTTPS").tag("https")
-                    }
-                    .labelsHidden().frame(width: 84)
+                    FlatMenuPicker("Scheme", selection: $target.scheme, height: 26, fills: true,
+                                   [FlatChoice("Any", ""), FlatChoice("HTTP", "http"), FlatChoice("HTTPS", "https")])
+                        .frame(width: 84)
                     TextField("Host", text: $target.host, prompt: Text(hostOnly ? "example.test" : "*.example.test"))
                         .lineField().accessibilityIdentifier("rule-pattern-host")
                     TextField("Port", text: $target.port, prompt: Text("Default"))

@@ -85,11 +85,8 @@ struct JavaTrustSheet: View {
     private var setup: some View {
         VStack(alignment: .leading, spacing: 10) {
             FieldLabel("Start with")
-            Picker("Start with", selection: $custom) {
-                Text("JDK defaults").tag(false)
-                Text("Existing trust store").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden()
+            FlatSegments("Start with", selection: $custom,
+                         [FlatChoice("JDK defaults", false), FlatChoice("Existing trust store", true)])
             .onChange(of: custom) { password = ""; issue = nil; notice = nil }
             if custom {
                 Text("Choose a JKS or PKCS12 store containing only trusted certificates. Mitten reads the original and adds its CA to a separate copy.")
@@ -107,7 +104,7 @@ struct JavaTrustSheet: View {
             }
             SheetNote("Requires JDK 17 or later. The temporary copy stays on this Mac until you remove it here.")
             Button("Create Temporary Trust Store", action: create)
-                .buttonStyle(FlatButtonStyle(kind: .primary, height: 28))
+                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
                 .disabled(choosing || (custom && source == nil))
                 .accessibilityIdentifier("java-trust-create")
         }
@@ -121,7 +118,7 @@ struct JavaTrustSheet: View {
             Text("Replace existing trust store options in your test JVM with the copied flags and restart it. The copy contains public certificates only and needs no password.")
                 .fixedSize(horizontal: false, vertical: true)
             Button(copied ? "Copied" : "Copy JVM Flags") { copy(store) }
-                .buttonStyle(FlatButtonStyle(kind: .primary, height: 28))
+                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
             SheetNote("To undo, stop the test JVM and remove the flags before deleting the copy. Running JVMs may keep the CA in memory.")
             Button("Remove Temporary Trust Store", role: .destructive) {
                 resetMessages()

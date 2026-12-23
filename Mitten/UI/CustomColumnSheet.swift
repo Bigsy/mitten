@@ -27,13 +27,8 @@ struct CustomColumnSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel("Source").accessibilityHidden(true)
-                    Picker("Source", selection: $source) {
-                        ForEach(TrafficCustomColumn.Source.allCases, id: \.self) { source in
-                            Text(source.title).tag(source)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
+                    FlatMenuPicker("Source", selection: $source, height: 26,
+                                   TrafficCustomColumn.Source.allCases.map { FlatChoice($0.title, $0) })
                     .accessibilityIdentifier("custom-column-source")
                 }
                 VStack(alignment: .leading, spacing: 5) {

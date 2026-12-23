@@ -141,15 +141,6 @@ struct CertificateSetup: View {
                         .buttonStyle(FlatButtonStyle(height: 28))
                         .disabled(!canReview)
                     if let status, let identity {
-                        if canInstall && !status.hasCustomRule && (!status.installed || status.rule != .ssl) {
-                            Button("Install & Trust…") { Task {
-                                guard canReview else { return }
-                                await refresh(.install, expected: identity)
-                                await verifyExistingGuidedGrant()
-                            } }
-                            .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
-                            .disabled(!canReview)
-                        }
                         if status.canRemove(recorded: recorded) {
                             Button("Remove…", role: .destructive) { Task {
                                 guard canReview else { return }
@@ -172,6 +163,15 @@ struct CertificateSetup: View {
                 }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(FlatButtonStyle(height: 28))
+                if !publicOnly, let status, let identity, canInstall, !status.hasCustomRule, !status.installed || status.rule != .ssl {
+                    Button("Install & Trust…") { Task {
+                        guard canReview else { return }
+                        await refresh(.install, expected: identity)
+                        await verifyExistingGuidedGrant()
+                    } }
+                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
+                    .disabled(!canReview)
+                }
             }
             .disabled(busy)
         }

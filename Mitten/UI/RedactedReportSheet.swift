@@ -150,12 +150,12 @@ struct RedactedReportSheet: View {
                 session.cancel()
                 dismiss()
             }
-            .buttonStyle(FlatButtonStyle())
+            .buttonStyle(FlatButtonStyle(height: 28))
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("report-close")
             if session.isPreview, let save {
                 Button("Save Report…", action: save)
-                    .buttonStyle(FlatButtonStyle(kind: .primary))
+                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
                     .keyboardShortcut(.defaultAction)
                     .disabled(session.report == nil || session.busy || session.saved)
                     .accessibilityIdentifier("report-save")

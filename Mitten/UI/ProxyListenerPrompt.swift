@@ -177,7 +177,7 @@ struct ListenerDetails: View {
                 Spacer()
                 Button("Done", action: done)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(FlatButtonStyle(kind: .primary, height: 28))
+                    .buttonStyle(FlatButtonStyle(height: 28))
             }
         }
         .foregroundStyle(Theme.ink)

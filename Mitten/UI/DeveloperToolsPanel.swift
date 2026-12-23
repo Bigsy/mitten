@@ -138,7 +138,7 @@ struct DeveloperToolsView: View {
                     if removing != nil { removing = nil }
                     else { dismiss() }
                 }
-                .buttonStyle(FlatButtonStyle())
+                .buttonStyle(FlatButtonStyle(height: 28))
                 .keyboardShortcut(.cancelAction)
                 .disabled(busy && !items.isEmpty)
                 if removing != nil || items.contains(where: { $0.state == .available }) {
@@ -146,7 +146,7 @@ struct DeveloperToolsView: View {
                         if let removing { apply([removing], install: false) }
                         else { apply(pending, install: true) }
                     }
-                    .buttonStyle(FlatButtonStyle(kind: .primary))
+                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
                     .disabled(busy || (removing == nil && pending.isEmpty))
                     .accessibilityIdentifier("tools-apply")
                 }

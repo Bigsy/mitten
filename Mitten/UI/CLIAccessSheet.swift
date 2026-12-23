@@ -346,21 +346,21 @@ struct CLIAccessSheet: View {
                     grant.revoke()
                     dismiss()
                 }
-                .buttonStyle(FlatButtonStyle())
+                .buttonStyle(FlatButtonStyle(height: 28))
                 .anchorPreference(key: LayoutAnchors.self, value: .bounds) { [.revokeAccess: $0] }
             }
             Spacer()
             if managingAccess {
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple)))
+                    .buttonStyle(FlatButtonStyle(height: 28))
                     .anchorPreference(key: LayoutAnchors.self, value: .bounds) { [.done: $0] }
             } else {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    .buttonStyle(FlatButtonStyle())
+                    .buttonStyle(FlatButtonStyle(height: 28))
                 Button(shareTitle, action: share)
                 .disabled(!canShare)
-                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple)))
+                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
                 .anchorPreference(key: LayoutAnchors.self, value: .bounds) { [.share(enabled: canShare): $0] }
             }
         }
@@ -389,7 +389,7 @@ struct CLIAccessSheet: View {
     private func grantDetails(_ grant: CLIInspector) -> some View {
         if let origin = grant.clientSetupOrigin, let runtime = grant.clientSetupRuntime {
             Label("CLI Client Setup is active", systemImage: "terminal")
-                .font(.headline)
+                .font(Theme.control.weight(.semibold))
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: origin.url).font(Theme.mono).textSelection(.enabled)
                 if let port = grant.clientSetupPort {
@@ -423,7 +423,7 @@ struct CLIAccessSheet: View {
     @ViewBuilder
     private func webSocketDetails(_ grant: CLIInspector, permissions: CLIWebSocketPermissions) -> some View {
         Label("Sharing WebSockets with the CLI", systemImage: "terminal")
-            .font(.headline)
+            .font(Theme.control.weight(.semibold))
             .accessibilityIdentifier("cli-websocket-grant")
         FieldLabel("Exact WebSocket host", hint: "All apps and ports for this host")
         Text(verbatim: grant.host).font(Theme.mono).textSelection(.enabled)
@@ -440,7 +440,7 @@ struct CLIAccessSheet: View {
     @ViewBuilder
     private func sharingDetails(_ grant: CLIInspector) -> some View {
         Label(grant.controlsCapture ? "CLI capture control" : "Sharing with the CLI", systemImage: "terminal")
-            .font(.headline)
+            .font(Theme.control.weight(.semibold))
         Text(verbatim: grant.runOrigin ?? grant.host).font(Theme.mono).textSelection(.enabled)
         if grant.isSavedCapture {
             Text("Saved native capture · Metadata only")
@@ -460,7 +460,7 @@ struct CLIAccessSheet: View {
                   : "Closing this sheet keeps access active. Use the terminal button in the toolbar to stop sharing.")
         if !grant.isSavedCapture, let offerCard = offerPresentation.card {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Offered request").font(.headline)
+                Text("Offered request").font(Theme.control.weight(.semibold))
                 if let flow = grant.offeredFlow(offerCard) {
                     let summary = Self.offerSummary(flow)
                     Text(verbatim: summary)
@@ -477,7 +477,7 @@ struct CLIAccessSheet: View {
                         offerPresentation.open(in: grant, allowed: canOpenOffer())
                     }
                     .disabled(!canOpenOffer() || grant.offeredFlow(offerCard) == nil)
-                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple)))
+                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue)))
                     .accessibilityIdentifier("cli-offer-open")
                     .anchorPreference(key: LayoutAnchors.self, value: .bounds) { [.openOffer: $0] }
                     Button("Dismiss Offer") {
@@ -525,11 +525,8 @@ struct CLIAccessSheet: View {
 
     @ViewBuilder
     private func controlForm(_ context: CaptureSession.CLIControlContext) -> some View {
-        Picker("Capture", selection: $listenerOnly) {
-            Text("All Apps").tag(false)
-            Text("Proxy Listener").tag(true)
-        }
-        .pickerStyle(.segmented)
+        FlatSegments("Capture", selection: $listenerOnly,
+                     [FlatChoice("All Apps", false), FlatChoice("Proxy Listener", true)])
         .onChange(of: listenerOnly) { consent = ControlConsent() }
         if listenerOnly {
             HStack {
@@ -563,12 +560,10 @@ struct CLIAccessSheet: View {
         let offersSetup = request.offersClientSetup(in: capture)
         let preview = request.isClientSetupPreview
         if offersSetup || offersWebSockets || setupConsent.purpose == .clientSetup {
-            Picker("Permission", selection: purpose) {
-                Text(savedNative ? "Saved Metadata" : "Read-only Sharing").tag(Purpose.readOnly)
-                if offersWebSockets { Text("WebSockets").tag(Purpose.webSockets) }
-                if offersSetup || setupConsent.purpose == .clientSetup { Text("Client Setup").tag(Purpose.clientSetup) }
-            }
-            .pickerStyle(.segmented)
+            FlatSegments("Permission", selection: purpose,
+                         [FlatChoice(savedNative ? "Saved Metadata" : "Read-only Sharing", .readOnly)]
+                             + (offersWebSockets ? [FlatChoice("WebSockets", .webSockets)] : [])
+                             + (offersSetup || setupConsent.purpose == .clientSetup ? [FlatChoice("Client Setup", .clientSetup)] : []))
             .anchorPreference(key: LayoutAnchors.self, value: .bounds) { [.setupPurpose: $0] }
             #if DEBUG
             .onAppear {

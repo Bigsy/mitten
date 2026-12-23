@@ -22,11 +22,8 @@ struct LocalProjectSetupSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel("Origin network")
-                    Picker("Origin network", selection: $compose) {
-                        Text("Loopback").tag(false)
-                        Text("OrbStack Compose").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    FlatSegments("Origin network", selection: $compose,
+                                 [FlatChoice("Loopback", false), FlatChoice("OrbStack Compose", true)])
                 }
                 field("Project name", text: $name, id: "local-project-name")
                 if compose {

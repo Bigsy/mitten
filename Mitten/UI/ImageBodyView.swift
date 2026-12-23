@@ -17,7 +17,7 @@ struct ImageBodyView: View {
                 .interpolation(.high)
                 .frame(width: natural.width * scale, height: natural.height * scale)
                 .background(Checkerboard())
-                .overlay { Rectangle().strokeBorder(Theme.divider, lineWidth: 0.5) }
+                .pixelBorder(cornerRadius: 0)
                 .accessibilityElement()
                 .accessibilityLabel(preview.accessibilityLabel(title))
                 .accessibilityAddTraits(.isImage)

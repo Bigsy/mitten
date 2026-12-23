@@ -243,7 +243,7 @@ private struct SidebarFooter: View {
         .padding(.horizontal, 14)
         .frame(height: 30)
         .help(Self.retentionHelp(totals))
-        .overlay(alignment: .top) { Rectangle().fill(Theme.divider).frame(height: 0.5) }
+        .hairline(.top)
     }
 
     /// Retention bookkeeping lives here rather than across the traffic area: Mitten drops the oldest rows and

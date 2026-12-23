@@ -22,7 +22,7 @@ struct RewriteEvidenceView: View {
                 .buttonStyle(FlatButtonStyle(kind: .quiet))
                 .accessibilityIdentifier("compare-rewrite")
                 .sheet(isPresented: $showingValues) {
-                    SheetScaffold(title: evidence.phase == .request ? "Request rewrite" : "Response rewrite") {
+                    SheetScaffold(title: evidence.phase == .request ? "Request Rewrite" : "Response Rewrite") {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(verbatim: field).font(Theme.mono).lineLimit(2).truncationMode(.middle)
                                 .help(field).textSelection(.enabled)
@@ -85,11 +85,8 @@ struct RewriteValuesView: View {
                             replay: after.map(BodySource.retained) ?? .unavailable("Missing"))
         VStack(alignment: .leading, spacing: 6) {
             if kind == .json, before != nil, after != nil {
-                Picker("Comparison", selection: $semantic) {
-                    Text("Values").tag(false)
-                    Text("JSON Changes").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                FlatSegments("Comparison", selection: $semantic,
+                             [FlatChoice("Values", false), FlatChoice("JSON Changes", true)])
             }
             if semantic, kind == .json, before != nil, after != nil {
                 RewriteJSONChanges(pair: pair)

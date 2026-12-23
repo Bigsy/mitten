@@ -17,11 +17,13 @@ final class RequestComparisonIntegrationTests: XCTestCase {
         XCTAssertEqual(pair.replay.status, 201)
         XCTAssertNotEqual(pair.bodies(for: .requests), pair.bodies(for: .responses))
         var completions: [ResponseComparison.Section] = []
-        let sheet = ResponseComparisonView(comparison: pair) { section, bodies in
+        var sheet = ResponseComparisonView(comparison: pair) { section, bodies in
             XCTAssertEqual(bodies, pair.bodies(for: section))
             completions.append(section)
             return true
         }
+        var selection: ResponseComparisonView.SelectionForTesting?
+        sheet.observeSelectionForTesting = { selection = $0 }
         let host = NSHostingView(rootView: sheet)
         XCTAssertEqual(host.fittingSize, CGSize(width: 1_000, height: 700))
         let compact = ResponseComparisonView(comparison: pair)
@@ -34,24 +36,18 @@ final class RequestComparisonIntegrationTests: XCTestCase {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         guard await eventually("response comparison", until: { completions == [.responses] }) else { return }
-        let mode = try XCTUnwrap(host.firstDescendant(NSSegmentedControl.self) { $0.label(forSegment: 0) == "Text" })
-        XCTAssertEqual(mode.label(forSegment: mode.selectedSegment), "Text")
-        func select(_ label: String, in control: NSSegmentedControl) throws {
-            control.selectedSegment = try XCTUnwrap((0..<control.segmentCount).first { control.label(forSegment: $0) == label })
-            XCTAssertTrue(control.sendAction(control.action, to: control.target))
-        }
-        try select("JSON", in: mode)
+        let (tab, mode) = try XCTUnwrap(selection.map { ($0.section, $0.bodyMode) })
+        XCTAssertEqual(mode.wrappedValue, .text)
+        mode.wrappedValue = .json
         host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(mode.label(forSegment: mode.selectedSegment), "JSON")
+        XCTAssertEqual(mode.wrappedValue, .json)
         XCTAssertEqual(completions, [.responses], "Small JSON is prepared with the text diff")
-        let tabs = try XCTUnwrap(host.firstDescendant(NSSegmentedControl.self) { $0.label(forSegment: 0) == "Requests" })
-        try select("Requests", in: tabs)
+        tab.wrappedValue = .requests
         guard await eventually("request JSON comparison", until: { completions == [.responses, .requests] }) else { return }
-        try select("Responses", in: tabs)
+        tab.wrappedValue = .responses
         guard await eventually("response JSON comparison", until: { completions == [.responses, .requests, .responses] }) else { return }
-        let responseMode = try XCTUnwrap(host.firstDescendant(NSSegmentedControl.self) { $0.label(forSegment: 0) == "Text" })
-        XCTAssertEqual(responseMode.label(forSegment: responseMode.selectedSegment), "JSON")
-        try select("Text", in: responseMode)
+        XCTAssertEqual(mode.wrappedValue, .json)
+        mode.wrappedValue = .text
         await eventually("text comparison restored") { completions == [.responses, .requests, .responses, .responses] }
         XCTAssertEqual(store.selectedID, replay.id)
         XCTAssertEqual(store.order.count, 2)

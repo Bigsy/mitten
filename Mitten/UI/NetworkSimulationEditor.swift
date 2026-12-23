@@ -269,10 +269,8 @@ struct NetworkSimulationEditor: View {
                 FieldLabel("Request")
                 Spacer()
                 RequestConditionsButton(conditions: $draft.conditions, allowsJSON: draft.allowsJSONConditions)
-                Picker("Request match", selection: Binding(get: { draft.matchKind }, set: { draft.selectMatch($0) })) {
-                    ForEach(NetworkSimulationDraft.MatchKind.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                FlatSegments("Request match", selection: Binding(get: { draft.matchKind }, set: { draft.selectMatch($0) }),
+                             NetworkSimulationDraft.MatchKind.allCases.map { FlatChoice($0.rawValue, $0) })
                 .accessibilityIdentifier("simulation-match")
             }
             if draft.matchKind == .exact {
@@ -291,11 +289,8 @@ struct NetworkSimulationEditor: View {
             HStack {
                 FieldLabel("Applies to")
                 Spacer()
-                Picker("Application scope", selection: $draft.forExecutable) {
-                    Text("Any App").tag(false)
-                    Text("Executable").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                FlatSegments("Application scope", selection: $draft.forExecutable,
+                             [FlatChoice("Any App", false), FlatChoice("Executable", true)])
                 .accessibilityIdentifier("simulation-scope")
             }
             if draft.forExecutable {
@@ -305,12 +300,21 @@ struct NetworkSimulationEditor: View {
         }
     }
 
+    private var profileTitle: String {
+        switch profile {
+        case .preset(let preset): preset.rawValue
+        case .saved(let id): capture.simulationProfiles.first { $0.id == id }?.name ?? "Custom"
+        case .custom: "Custom"
+        }
+    }
+
     private var profileFields: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 FieldLabel("Profile")
                 Spacer()
-                Picker("Profile", selection: Binding(get: { profile }, set: chooseProfile)) {
+                FlatMenuPicker(label: "Profile", title: profileTitle,
+                               selection: Binding(get: { profile }, set: chooseProfile)) {
                     ForEach(NetworkSimulationPreset.allCases) { Text($0.rawValue).tag(Profile.preset($0)) }
                     if !capture.simulationProfiles.isEmpty {
                         Divider()
@@ -319,7 +323,6 @@ struct NetworkSimulationEditor: View {
                     Divider()
                     Text("Custom").tag(Profile.custom)
                 }
-                .labelsHidden()
                 .accessibilityIdentifier("simulation-profile")
             }
             if case .custom = profile {
@@ -347,13 +350,9 @@ struct NetworkSimulationEditor: View {
             HStack {
                 FieldLabel("Effect")
                 Spacer()
-                Picker("Network effect", selection: setting(\.mode)) {
-                    Text("Shape Traffic").tag(NetworkSimulation.Mode.shape)
-                    Text("Timeout").tag(NetworkSimulation.Mode.timeout)
-                    Text("Offline").tag(NetworkSimulation.Mode.offline)
-                    Text("Drop Connection").tag(NetworkSimulation.Mode.drop)
-                }
-                .labelsHidden()
+                FlatMenuPicker("Network effect", selection: setting(\.mode),
+                               [FlatChoice("Shape Traffic", .shape), FlatChoice("Timeout", .timeout),
+                                FlatChoice("Offline", .offline), FlatChoice("Drop Connection", .drop)])
                 .accessibilityIdentifier("simulation-effect")
             }
             switch draft.settings.mode {

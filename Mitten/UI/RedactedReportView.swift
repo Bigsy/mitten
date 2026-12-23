@@ -112,7 +112,7 @@ struct RedactedReportView: View {
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.inspector)
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 0.5).allowsHitTesting(false) }
+        .pixelBorder(cornerRadius: 8)
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
@@ -221,7 +221,7 @@ private struct RedactedReportEntryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.inspector)
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 0.5).allowsHitTesting(false) }
+        .pixelBorder(cornerRadius: 8)
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 

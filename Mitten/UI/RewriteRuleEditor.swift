@@ -170,13 +170,8 @@ struct RewriteRuleEditor: View {
                 FieldLabel("Applies to")
                 Spacer()
                 if draft.executable != nil {
-                    Picker("Application scope", selection: $useExecutable) {
-                        Text("Any App").tag(false)
-                        Text("This Executable").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    FlatSegments("Application scope", selection: $useExecutable,
+                                 [FlatChoice("Any App", false), FlatChoice("This Executable", true)])
                     .accessibilityIdentifier("rewrite-scope")
                 } else {
                     Text("Any App")
@@ -199,31 +194,18 @@ struct RewriteRuleEditor: View {
             HStack {
                 FieldLabel("Rewrite")
                 Spacer()
-                Picker("Phase", selection: Binding(get: { edit.phase }, set: selectPhase)) {
-                    Text("Request").tag(PausePhase.request)
-                    Text("Response").tag(PausePhase.response)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                FlatSegments("Phase", selection: Binding(get: { edit.phase }, set: selectPhase),
+                             [FlatChoice("Request", .request), FlatChoice("Response", .response)])
                 .accessibilityIdentifier("rewrite-phase")
-                Picker("Field", selection: Binding(get: { edit.kind }, set: selectKind)) {
-                    Text("Custom Header").tag(RewriteEdit.Kind.header)
-                    if edit.phase == .request { Text("Query Parameter").tag(RewriteEdit.Kind.query) }
-                    Text("JSON Member").tag(RewriteEdit.Kind.json)
-                    if edit.phase == .response { Text("Status Code").tag(RewriteEdit.Kind.status) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("rewrite-field")
-                .fixedSize()
+                FlatMenuPicker("Field", selection: Binding(get: { edit.kind }, set: selectKind),
+                               [FlatChoice("Custom Header", .header)]
+                                   + (edit.phase == .request ? [FlatChoice("Query Parameter", .query)] : [])
+                                   + [FlatChoice("JSON Member", .json)]
+                                   + (edit.phase == .response ? [FlatChoice("Status Code", .status)] : []))
+                    .accessibilityIdentifier("rewrite-field")
                 if edit.kind != .status {
-                    Picker("Operation", selection: $edit.remove) {
-                        Text(edit.kind == .header ? "Set" : "Replace").tag(false)
-                        Text("Remove").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    FlatSegments("Operation", selection: $edit.remove,
+                                 [FlatChoice(edit.kind == .header ? "Set" : "Replace", false), FlatChoice("Remove", true)])
                     .accessibilityIdentifier("rewrite-operation")
                 }
             }

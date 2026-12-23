@@ -152,18 +152,16 @@ struct ClientSetupGuide: View {
                         .accessibilityIdentifier("client-setup-search")
                 }
                 .lineField(mono: false)
-                Picker("Client", selection: Binding(get: { runtime }, set: { choice in
+                FlatMenuPicker(label: "Client", title: runtime?.title ?? "No matches",
+                               selection: Binding(get: { runtime }, set: { choice in
                     guard let choice, choice != runtime else { return }
                     clearConnectionTest()
                     selectedRuntime = choice
-                })) {
+                }), fills: true) {
                     if matches.isEmpty { Text("No matches").tag(Optional<ClientSetup.Tool>.none) }
                     ForEach(matches) { match in Text(match.title).tag(Optional(match)) }
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
                 .accessibilityIdentifier("client-setup-tool")
-                .frame(minHeight: 24)
             }
             .frame(width: 188, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) {
@@ -286,7 +284,7 @@ struct ClientSetupGuide: View {
                     terminalReview = nil
                     capture.configuredTerminal.start(in: capture, reviewed: scope)
                 }
-                .buttonStyle(FlatButtonStyle(kind: .primary))
+                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue)))
                 .accessibilityIdentifier("client-terminal-open")
             }
         }
@@ -334,7 +332,7 @@ struct ClientSetupGuide: View {
                     guard testContext == context, reviewedTestContext == context else { return }
                     connectionTest.send(in: capture, scope: scope, whilePresented: canCopy)
                 }
-                .buttonStyle(FlatButtonStyle(kind: .primary))
+                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue)))
                 .accessibilityIdentifier("client-setup-test-send")
             }
         }
