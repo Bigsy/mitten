@@ -53,6 +53,24 @@ final class RequestComparisonIntegrationTests: XCTestCase {
         XCTAssertEqual(store.order.count, 2)
     }
 
+    /// The inspector is disabled while a request is checked again, and its sheets inherit that.
+    func testComparisonCanBeClosedWhileItsRequestIsChecked() throws {
+        var closed = 0
+        let host = NSHostingView(rootView: ReplayComparisonSheet(comparison: nil, checking: true) { closed += 1 }.disabled(true))
+        XCTAssertEqual(host.fittingSize, ResizableSheet.comparison.preferred)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1_000, height: 700),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                    windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+                                                    charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        XCTAssertTrue(window.performKeyEquivalent(with: escape))
+        XCTAssertEqual(closed, 1)
+    }
+
     func testSmallJSONIsPreparedWithTextAndLargeBodiesStayOnDemand() async throws {
         let small = BodyPair(original: .retained(#"{"quantity":0}"#), replay: .retained(#"{"quantity":12}"#))
         let prepared = try await small.compareForDisplay()

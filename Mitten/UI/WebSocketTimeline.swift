@@ -24,6 +24,7 @@ struct WebSocketTimeline: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WebSocketTimelineScrollView {
         let scroll = WebSocketTimelineScrollView()
+        scroll.verticalScroller = WebSocketTimelineScroller()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.backgroundColor = NSColor(named: "InspectorSurface") ?? .controlBackgroundColor
@@ -236,6 +237,21 @@ final class WebSocketTimelineScrollView: NSScrollView {
         target.origin.y += direction * (target.height - verticalPageScroll)
         contentView.scroll(to: contentView.constrainBoundsRect(target).origin)
         reflectScrolledClipView(contentView)
+    }
+}
+
+/// Sends a click in the track through `pageDown` and `pageUp`. AppKit would glide a page instead.
+class WebSocketTimelineScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+
+    override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+        guard let scroll = superview as? NSScrollView else { return super.sendAction(action, to: target) }
+        switch hitPart {
+        case .incrementPage: scroll.pageDown(nil)
+        case .decrementPage: scroll.pageUp(nil)
+        default: return super.sendAction(action, to: target)
+        }
+        return true
     }
 }
 

@@ -106,9 +106,15 @@ final class WebSocketTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.visible.first, 60)
     }
 
+    /// Stands in for a click in the track.
+    private final class HitScroller: WebSocketTimelineScroller {
+        var part = NSScroller.Part.noPart
+        override var hitPart: NSScroller.Part { part }
+    }
+
     /// On a busy connection every new message evicts one, so a page scroll that took time would stall or skip.
     func testPagingMovesOnePageWhileMessagesAreEvicted() async throws {
-        for down in [true, false] {
+        for (down, track) in [(true, false), (false, false), (true, true), (false, true)] {
             let timeline = Harness(messages(1...256))
             defer { timeline.window.close() }
             let scroll = try XCTUnwrap(timeline.table.enclosingScrollView)
@@ -116,12 +122,19 @@ final class WebSocketTimelineTests: XCTestCase {
             XCTAssertEqual(timeline.visible.first, 101)
             let page = Int(((scroll.contentView.bounds.height - scroll.verticalPageScroll) / timeline.table.rowHeight).rounded())
             XCTAssertGreaterThan(page, 5)
-            if down { scroll.pageDown(nil) } else { scroll.pageUp(nil) }
+            if track {
+                XCTAssertTrue(scroll.verticalScroller is WebSocketTimelineScroller)
+                let scroller = HitScroller()
+                scroll.verticalScroller = scroller
+                scroller.part = down ? .incrementPage : .decrementPage
+                XCTAssertNotNil(scroller.action)
+                XCTAssertTrue(scroller.sendAction(scroller.action, to: scroller.target))
+            } else if down { scroll.pageDown(nil) } else { scroll.pageUp(nil) }
             for step in 1...12 {
                 timeline.show(messages(1 + step...256 + step))
                 try await Task.sleep(for: .milliseconds(30))
             }
-            XCTAssertEqual(timeline.visible.first, down ? 101 + page : 101 - page)
+            XCTAssertEqual(timeline.visible.first, down ? 101 + page : 101 - page, track ? "a click in the track" : "the keyboard")
         }
     }
 

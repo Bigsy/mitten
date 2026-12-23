@@ -17,6 +17,32 @@ struct BaselineComparisonSheet: View {
     }
 }
 
+struct ReplayComparisonSheet: View {
+    let comparison: ResponseComparison?
+    /// The request can be checked again while this is open. The size and the way out stay.
+    let checking: Bool
+    let done: () -> Void
+
+    var body: some View {
+        Group {
+            if checking {
+                SheetScaffold(title: ResponseComparison.Kind.replay.title) {
+                    ProgressView("Checking request…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } footer: {
+                    Spacer()
+                    Button("Done", action: done).keyboardShortcut(.cancelAction)
+                        .buttonStyle(FlatButtonStyle(height: 28))
+                }
+            } else if let comparison {
+                ResponseComparisonView(comparison: comparison)
+            }
+        }
+        .resizableSheet(.comparison)
+        // The inspector behind is disabled while it checks, and a sheet inherits that.
+        .environment(\.isEnabled, true)
+    }
+}
+
 /// The content of a comparison sheet. The view that presents it sets the size.
 struct ResponseComparisonView: View {
     enum BodyMode: String, CaseIterable {
