@@ -24,9 +24,9 @@ final class RequestComparisonIntegrationTests: XCTestCase {
         }
         var selection: ResponseComparisonView.SelectionForTesting?
         sheet.observeSelectionForTesting = { selection = $0 }
-        let host = NSHostingView(rootView: sheet)
+        let host = NSHostingView(rootView: sheet.resizableSheet(.comparison))
         XCTAssertEqual(host.fittingSize, CGSize(width: 1_000, height: 700))
-        let compact = ResponseComparisonView(comparison: pair)
+        let compact = ResponseComparisonView(comparison: pair).resizableSheet(.comparison)
             .environment(\.sheetParent, SheetParent(fallback: CGSize(width: 900, height: 600)))
         XCTAssertEqual(NSHostingView(rootView: compact).fittingSize, CGSize(width: 828, height: 536))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1_000, height: 700),

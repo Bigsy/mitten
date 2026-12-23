@@ -5,15 +5,19 @@ struct BaselineComparisonSheet: View {
     let pair: BaselineComparison.Pair
 
     var body: some View {
-        if let open = store.baselineComparison, open.pair == pair {
-            ResponseComparisonView(comparison: open.responses, acceptsBodyResult: { section, bodies in
-                store.isCurrentBaselineComparison(pair, section: section, bodies: bodies)
-            })
-            .id(pair.id)
+        Group {
+            if let open = store.baselineComparison, open.pair == pair {
+                ResponseComparisonView(comparison: open.responses, acceptsBodyResult: { section, bodies in
+                    store.isCurrentBaselineComparison(pair, section: section, bodies: bodies)
+                })
+                .id(pair.id)
+            }
         }
+        .resizableSheet(.comparison)
     }
 }
 
+/// The content of a comparison sheet. The view that presents it sets the size.
 struct ResponseComparisonView: View {
     enum BodyMode: String, CaseIterable {
         case text = "Text"
@@ -146,7 +150,6 @@ struct ResponseComparisonView: View {
                 .keyboardShortcut(.cancelAction)
         }
         .foregroundStyle(Theme.ink)
-        .resizableSheet(.comparison)
         #if DEBUG
         .onAppear { observeSelectionForTesting?(.init(section: $section, bodyMode: $bodyMode)) }
         #endif

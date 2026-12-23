@@ -106,19 +106,32 @@ final class WebSocketTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.visible.first, 60)
     }
 
-    /// On a busy connection every new message evicts one, more often than a page scroll takes to finish.
-    func testPagingFinishesWhileMessagesAreEvicted() async throws {
-        let timeline = Harness(messages(1...256))
-        defer { timeline.window.close() }
-        timeline.scroll(toRow: 100)
-        XCTAssertEqual(timeline.visible.first, 101)
-        let page = timeline.visible.count
-        timeline.table.enclosingScrollView?.pageDown(nil)
-        for step in 1...20 {
-            timeline.show(messages(1 + step...256 + step))
-            try await Task.sleep(for: .milliseconds(30))
+    /// On a busy connection every new message evicts one, so a page scroll that took time would stall or skip.
+    func testPagingMovesOnePageWhileMessagesAreEvicted() async throws {
+        for down in [true, false] {
+            let timeline = Harness(messages(1...256))
+            defer { timeline.window.close() }
+            let scroll = try XCTUnwrap(timeline.table.enclosingScrollView)
+            timeline.scroll(toRow: 100)
+            XCTAssertEqual(timeline.visible.first, 101)
+            let page = Int(((scroll.contentView.bounds.height - scroll.verticalPageScroll) / timeline.table.rowHeight).rounded())
+            XCTAssertGreaterThan(page, 5)
+            if down { scroll.pageDown(nil) } else { scroll.pageUp(nil) }
+            for step in 1...12 {
+                timeline.show(messages(1 + step...256 + step))
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            XCTAssertEqual(timeline.visible.first, down ? 101 + page : 101 - page)
         }
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(timeline.visible.first), 101 + page - 2, "eviction cut the page short")
+    }
+
+    func testPagingUpWhileFollowingReturnsWithTheNextMessage() async throws {
+        let timeline = Harness(messages(1...200), following: true)
+        defer { timeline.window.close() }
+        timeline.table.enclosingScrollView?.pageUp(nil)
+        timeline.show(messages(1...201))
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(timeline.visible.last, 201, "the page scroll carried on after the new message")
     }
 
     func testClearingAFilterWhileFollowingReturnsToTheNewestMessage() {

@@ -242,11 +242,21 @@ struct TrafficInspector: View {
         .background(Theme.inspector)
         .onChange(of: guideComparisonRequest) { if comparison != nil { showingComparison = true } }
         .sheet(isPresented: $showingComparison, onDismiss: { didCompare?() }) {
-            if !showingContent {
-                ProgressView("Checking request…").padding(20)
-            } else if let comparison {
-                ResponseComparisonView(comparison: comparison)
+            Group {
+                if !showingContent {
+                    // The request can be checked again while this is open. Keep the size and the way out.
+                    SheetScaffold(title: ResponseComparison.Kind.replay.title) {
+                        ProgressView("Checking request…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } footer: {
+                        Spacer()
+                        Button("Done") { showingComparison = false }.keyboardShortcut(.cancelAction)
+                            .buttonStyle(FlatButtonStyle(height: 28))
+                    }
+                } else if let comparison {
+                    ResponseComparisonView(comparison: comparison)
+                }
             }
+            .resizableSheet(.comparison)
         }
         #if DEBUG
         .onAppear {

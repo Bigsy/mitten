@@ -119,8 +119,8 @@ extension EnvironmentValues {
 extension View {
     /// Lets people resize this sheet and opens it at their last size. Put it on the sheet's outermost view:
     /// SwiftUI sizes the window when the sheet opens, and won't grow it when a view with a fixed frame is
-    /// swapped for one with this. With `fittedWidth`, the sheet takes
-    /// that width and its content's height instead, for a list with nothing in it.
+    /// swapped for one with this. With `fittedWidth`, the sheet takes that width and its content's height
+    /// instead, but no less than the minimum, for a list with nothing in it yet.
     func resizableSheet(_ sheet: ResizableSheet, fittedWidth: CGFloat? = nil) -> some View {
         modifier(ResizableSheetFrame(sheet: sheet, fittedWidth: fittedWidth))
     }
@@ -141,7 +141,7 @@ private struct ResizableSheetFrame: ViewModifier {
             .frame(minWidth: fittedWidth ?? least.width,
                    idealWidth: fittedWidth ?? size.width,
                    maxWidth: fittedWidth ?? .infinity,
-                   minHeight: fitted ? nil : least.height,
+                   minHeight: least.height,
                    idealHeight: fitted ? nil : size.height,
                    maxHeight: fitted ? nil : .infinity)
             .presentationSizing(.fitted)
