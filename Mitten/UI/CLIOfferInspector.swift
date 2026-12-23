@@ -48,6 +48,7 @@ struct CLIOfferInspector: View {
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(FlatButtonStyle(height: 28))
         }
-        .resizableSheet(.offeredRequest)
+        // Fixed, because it replaces the CLI Access form in an open sheet. See `resizableSheet`.
+        .frame(width: 860, height: 560)
     }
 }

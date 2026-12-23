@@ -5,7 +5,7 @@ import SwiftUI
 /// at the size they last gave it.
 enum ResizableSheet: String, CaseIterable {
     case request, mock, mapRemote, rewrite, simulation, conditions, webSocketMessage, pausedTraffic
-    case graphQL, comparison, rewriteComparison, savedRules, ruleGroups, report, offeredRequest, note
+    case graphQL, comparison, rewriteComparison, savedRules, ruleGroups, report, note
 
     /// The smallest size that keeps the form usable. A sheet only goes below it to fit on the screen.
     var minimum: CGSize {
@@ -24,7 +24,6 @@ enum ResizableSheet: String, CaseIterable {
         case .savedRules: CGSize(width: 620, height: 320)
         case .ruleGroups: CGSize(width: 620, height: 360)
         case .report: CGSize(width: 620, height: 420)
-        case .offeredRequest: CGSize(width: 860, height: 560)
         case .note: CGSize(width: 420, height: 282)
         }
     }
@@ -46,7 +45,6 @@ enum ResizableSheet: String, CaseIterable {
         case .savedRules: CGSize(width: 1_000, height: 700)
         case .ruleGroups: CGSize(width: 840, height: 640)
         case .report: CGSize(width: 940, height: 630)
-        case .offeredRequest: CGSize(width: 1_100, height: 760)
         case .note: CGSize(width: 520, height: 340)
         }
     }
@@ -119,7 +117,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Lets people resize this sheet and opens it at their last size. With `fittedWidth`, the sheet takes
+    /// Lets people resize this sheet and opens it at their last size. Put it on the sheet's outermost view:
+    /// SwiftUI sizes the window when the sheet opens, and won't grow it when a view with a fixed frame is
+    /// swapped for one with this. With `fittedWidth`, the sheet takes
     /// that width and its content's height instead, for a list with nothing in it.
     func resizableSheet(_ sheet: ResizableSheet, fittedWidth: CGFloat? = nil) -> some View {
         modifier(ResizableSheetFrame(sheet: sheet, fittedWidth: fittedWidth))

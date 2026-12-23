@@ -222,7 +222,8 @@ struct FlatMenuPicker<Value: Hashable, Choices: View>: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(FlatButtonStyle(height: height))
-        .fixedSize(horizontal: !fills, vertical: true)
+        // Keeps its natural width where there is room, and shortens a long title where there isn't.
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(label)
         .accessibilityValue(title)
     }
