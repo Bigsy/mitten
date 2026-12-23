@@ -5,15 +5,45 @@ struct BaselineComparisonSheet: View {
     let pair: BaselineComparison.Pair
 
     var body: some View {
-        if let open = store.baselineComparison, open.pair == pair {
-            ResponseComparisonView(comparison: open.responses, acceptsBodyResult: { section, bodies in
-                store.isCurrentBaselineComparison(pair, section: section, bodies: bodies)
-            })
-            .id(pair.id)
+        Group {
+            if let open = store.baselineComparison, open.pair == pair {
+                ResponseComparisonView(comparison: open.responses, acceptsBodyResult: { section, bodies in
+                    store.isCurrentBaselineComparison(pair, section: section, bodies: bodies)
+                })
+                .id(pair.id)
+            }
         }
+        .resizableSheet(.comparison)
     }
 }
 
+struct ReplayComparisonSheet: View {
+    let comparison: ResponseComparison?
+    /// The request can be checked again while this is open. The size and the way out stay.
+    let checking: Bool
+    let done: () -> Void
+
+    var body: some View {
+        Group {
+            if checking {
+                SheetScaffold(title: ResponseComparison.Kind.replay.title) {
+                    ProgressView("Checking request…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } footer: {
+                    Spacer()
+                    Button("Done", action: done).keyboardShortcut(.cancelAction)
+                        .buttonStyle(FlatButtonStyle(height: 28))
+                }
+            } else if let comparison {
+                ResponseComparisonView(comparison: comparison)
+            }
+        }
+        .resizableSheet(.comparison)
+        // The inspector behind is disabled while it checks, and a sheet inherits that.
+        .environment(\.isEnabled, true)
+    }
+}
+
+/// The content of a comparison sheet. The view that presents it sets the size.
 struct ResponseComparisonView: View {
     enum BodyMode: String, CaseIterable {
         case text = "Text"
@@ -146,7 +176,6 @@ struct ResponseComparisonView: View {
                 .keyboardShortcut(.cancelAction)
         }
         .foregroundStyle(Theme.ink)
-        .resizableSheet(.comparison)
         #if DEBUG
         .onAppear { observeSelectionForTesting?(.init(section: $section, bodyMode: $bodyMode)) }
         #endif

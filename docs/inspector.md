@@ -63,7 +63,7 @@ Select an HTTP exchange and click the duration at the right of the inspector hea
 
 ## Resize a sheet
 
-Drag an edge of an editor, comparison or list sheet to resize it. New Request, the rule editors, **Paused Traffic**, GraphQL **Details…** and flow notes all resize, and extra height goes to the body or list. Mitten remembers the size of each kind of sheet on this Mac. Until you resize one, it opens at a size based on the main window.
+Drag an edge of an editor, comparison or list sheet to resize it. New Request, the mock, Map Remote, rewrite and network simulation editors, **Paused Traffic**, GraphQL **Details…** and flow notes all resize. Where a sheet has a body or list, extra height goes there. Short forms such as **Breakpoint** keep a fixed size. Mitten remembers the size of each kind of sheet on this Mac. Until you resize one, it opens at a size based on the main window.
 
 ## Focus on an app
 

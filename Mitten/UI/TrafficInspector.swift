@@ -242,11 +242,7 @@ struct TrafficInspector: View {
         .background(Theme.inspector)
         .onChange(of: guideComparisonRequest) { if comparison != nil { showingComparison = true } }
         .sheet(isPresented: $showingComparison, onDismiss: { didCompare?() }) {
-            if !showingContent {
-                ProgressView("Checking request…").padding(20)
-            } else if let comparison {
-                ResponseComparisonView(comparison: comparison)
-            }
+            ReplayComparisonSheet(comparison: comparison, checking: !showingContent) { showingComparison = false }
         }
         #if DEBUG
         .onAppear {

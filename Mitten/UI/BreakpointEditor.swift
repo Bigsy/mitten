@@ -265,9 +265,9 @@ private struct HeldMessageEditor: View {
             message
                 .padding(.horizontal, 20).padding(.vertical, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .disabled(working)
             SheetFooter { actions }
         }
-        .disabled(working)
     }
 
     private var message: some View {
@@ -319,6 +319,7 @@ private struct HeldMessageEditor: View {
             .keyboardShortcut(.delete, modifiers: [.command, .shift])
             .buttonStyle(FlatButtonStyle(kind: .danger, height: 28))
             .accessibilityLabel("Abort")
+            .disabled(working)
         Label {
             Text("Auto-resumes at \(Date(timeIntervalSince1970: hold.expires).formatted(date: .omitted, time: .standard))")
         } icon: {
@@ -328,16 +329,18 @@ private struct HeldMessageEditor: View {
         .lineLimit(1)
         .foregroundStyle(Theme.tertiary)
         Spacer(minLength: 0)
+        // Still works while an action waits for the engine.
         DoneButton(action: done)
         Button("Resume Unchanged") { run { .resume(nil) } }
             .keyboardShortcut(.return, modifiers: [.command, .shift])
             .buttonStyle(FlatButtonStyle(height: 28))
             .accessibilityLabel("Resume Unchanged")
+            .disabled(working)
         Button("Resume") { run { .resume(try edits()) } }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
             .accessibilityLabel("Resume")
-            .disabled(hold.message.headers == nil)
+            .disabled(working || hold.message.headers == nil)
     }
 
     private func edits() throws -> BreakpointEdits? {

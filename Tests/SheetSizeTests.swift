@@ -76,13 +76,14 @@ final class SheetSizeTests: XCTestCase {
         XCTAssertEqual(next.fittingSize, CGSize(width: 1_100, height: 780))
     }
 
-    func testAListWithNothingInItFitsItsContentAndRemembersNothing() {
+    /// The window doesn't grow when the first item arrives, so it opens with room for one.
+    func testAListWithNothingInItOpensAtTheMinimumHeightAndRemembersNothing() {
         let parent = SheetParent(fallback: CGSize(width: 1_280, height: 800), defaults: defaults)
-        let (window, host) = open(parent, fittedWidth: 650)
+        let (window, host) = open(parent, .savedRules, fittedWidth: 650)
         defer { window.close() }
-        XCTAssertEqual(host.fittingSize, CGSize(width: 650, height: 40))
+        XCTAssertEqual(host.fittingSize, CGSize(width: 650, height: ResizableSheet.savedRules.minimum.height))
         NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
-        XCTAssertNil(ResizableSheet.mock.rememberedSize(in: defaults))
+        XCTAssertNil(ResizableSheet.savedRules.rememberedSize(in: defaults))
     }
 
     func testNoteEditorGivesExtraHeightToTheNoteAndRemembersItsSize() throws {
@@ -102,9 +103,9 @@ final class SheetSizeTests: XCTestCase {
                        CGSize(width: 700, height: 540))
     }
 
-    private func open(_ parent: SheetParent, fittedWidth: CGFloat? = nil) -> (NSWindow, NSView) {
+    private func open(_ parent: SheetParent, _ kind: ResizableSheet = .mock, fittedWidth: CGFloat? = nil) -> (NSWindow, NSView) {
         let sheet = Color.clear.frame(minHeight: 40, idealHeight: 40)
-            .resizableSheet(.mock, fittedWidth: fittedWidth)
+            .resizableSheet(kind, fittedWidth: fittedWidth)
             .environment(\.sheetParent, parent)
         let host = NSHostingView(rootView: sheet)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 736),

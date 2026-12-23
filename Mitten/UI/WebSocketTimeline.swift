@@ -24,6 +24,7 @@ struct WebSocketTimeline: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WebSocketTimelineScrollView {
         let scroll = WebSocketTimelineScrollView()
+        scroll.verticalScroller = WebSocketTimelineScroller()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.backgroundColor = NSColor(named: "InspectorSurface") ?? .controlBackgroundColor
@@ -116,7 +117,8 @@ struct WebSocketTimeline: NSViewRepresentable {
             if let reveal = next.reveal, reveal != previous?.reveal { pendingReveal = reveal.id }
             if next.reveal == nil { pendingReveal = nil }
             if next.following {
-                if previous?.following != true || old.last?.id != next.messages.last?.id { scrollToNewest(in: scroll) }
+                // Clearing a filter brings rows back above a newest message that hasn't changed.
+                if previous?.following != true || slide == nil || old.last?.id != next.messages.last?.id { scrollToNewest(in: scroll) }
             } else if let anchor, let row = messages.firstIndex(where: { $0.id == anchor.id }) {
                 // A row cut off at the top stays cut off by the same share if the rows change height.
                 let offset = anchor.offset < 0 ? anchor.offset * table.rowHeight / oldHeight : anchor.offset
@@ -175,7 +177,8 @@ struct WebSocketTimeline: NSViewRepresentable {
             target.origin.y = y
             target = clip.constrainBoundsRect(target)
             guard target.minY != clip.bounds.minY else { return }
-            clip.scroll(to: target.origin)
+            // Not scroll(to:), which would stop any scroll that is still moving.
+            clip.setBoundsOrigin(target.origin)
             scroll.reflectScrolledClipView(clip)
         }
 
@@ -222,6 +225,33 @@ final class WebSocketTimelineScrollView: NSScrollView {
         guard contentSize != laidOut else { return }
         laidOut = contentSize
         didResize?()
+    }
+
+    // A page scroll jumps here. AppKit's would glide to a position worked out at the start, while messages
+    // leave the top of the list, and so skip as many as left.
+    override func pageDown(_ sender: Any?) { scrollPage(1) }
+    override func pageUp(_ sender: Any?) { scrollPage(-1) }
+
+    private func scrollPage(_ direction: CGFloat) {
+        var target = contentView.bounds
+        target.origin.y += direction * (target.height - verticalPageScroll)
+        contentView.scroll(to: contentView.constrainBoundsRect(target).origin)
+        reflectScrolledClipView(contentView)
+    }
+}
+
+/// Sends a click in the track through `pageDown` and `pageUp`. AppKit would glide a page instead.
+class WebSocketTimelineScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+
+    override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+        guard let scroll = superview as? NSScrollView else { return super.sendAction(action, to: target) }
+        switch hitPart {
+        case .incrementPage: scroll.pageDown(nil)
+        case .decrementPage: scroll.pageUp(nil)
+        default: return super.sendAction(action, to: target)
+        }
+        return true
     }
 }
 

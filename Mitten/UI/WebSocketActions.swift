@@ -94,7 +94,7 @@ struct WebSocketActions: View {
         .sheet(item: $sheet) { editor in
             switch editor {
             case .compose(let message):
-                WebSocketEditor(controls: controls, original: message)
+                WebSocketEditor(controls: controls, original: message).resizableSheet(.webSocketMessage)
             case .breakpoint:
                 breakpointEditor
             }
@@ -135,13 +135,14 @@ struct WebSocketActions: View {
                     .buttonStyle(FlatButtonStyle(height: 28))
                     .disabled(pending)
                 }
-                .frame(width: 440, height: 180)
             case .held(let message, let expires):
                 WebSocketEditor(controls: controls, original: message, expires: expires).id(message.sequence)
             case nil:
                 Text("Breakpoint ended").onAppear { sheet = nil }
             }
         }
+        // One size for waiting and for the message, because the sheet stays open from one to the other.
+        .resizableSheet(.webSocketMessage)
         .interactiveDismissDisabled()
     }
 }
@@ -222,7 +223,6 @@ private struct WebSocketEditor: View {
             .buttonStyle(FlatButtonStyle(kind: .solid(held ? Theme.purple : Theme.blue), height: 28))
             .disabled(payload == nil || original?.canResend == false || (held && original?.payload == payload))
         }
-        .resizableSheet(.webSocketMessage)
         .disabled(pending)
         .interactiveDismissDisabled(pending || held)
         .onChange(of: draft) { problem = nil }
