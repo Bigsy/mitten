@@ -160,11 +160,18 @@ struct FlatSegments<Value: Hashable>: View {
     @Binding var selection: Value
     let choices: [FlatChoice<Value>]
     @Environment(\.isEnabled) private var enabled
+    @FocusState private var focused: Value?
 
     init(_ label: String, selection: Binding<Value>, _ choices: [FlatChoice<Value>]) {
         self.label = label
         _selection = selection
         self.choices = choices
+    }
+
+    /// The choice beside `value`, or nil at either end.
+    static func neighbour(of value: Value, by step: Int, in choices: [FlatChoice<Value>]) -> Value? {
+        guard let index = choices.firstIndex(where: { $0.value == value }), choices.indices.contains(index + step) else { return nil }
+        return choices[index + step].value
     }
 
     var body: some View {
@@ -173,8 +180,18 @@ struct FlatSegments<Value: Hashable>: View {
                 let selected = choice.value == selection
                 Button(choice.title) { if !selected { selection = choice.value } }
                     .buttonStyle(InspectorTabStyle(selected: selected))
+                    .focused($focused, equals: choice.value)
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }
+        }
+        // As in a native segmented control, the arrow keys move the selection and focus goes with it.
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard enabled, let focused else { return .ignored }
+            if let next = Self.neighbour(of: focused, by: press.key == .leftArrow ? -1 : 1, in: choices) {
+                selection = next
+                self.focused = next
+            }
+            return .handled
         }
         .fixedSize()
         .opacity(enabled ? 1 : 0.45)

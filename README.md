@@ -51,6 +51,7 @@ This list describes the [current source build](#building-from-source). Check the
 - Right-click live traffic and choose [**Create Rewrite Rule…**](docs/development-mocks.md#automatic-rewrites) to change a custom header, a query parameter, a JSON object member or a response status automatically. Preview the change before enabling it. Rewrites apply to eligible buffered traffic.
 - Select a live request and choose [**Map Remote… → Host and path**](docs/development-mocks.md#map-remote) to forward matching requests to a test origin. Review the scope before enabling it. Mitten preserves the original query, including repeated fields.
 - [Set a breakpoint](docs/development-mocks.md#request-breakpoints) to change a request or response in flight. For a development app calling localhost, you can [delay a mock response](docs/development-mocks.md#delay-a-mock-response) to test a timeout or [redirect a request](docs/development-mocks.md#map-remote) to another server.
+- Drag the edge of an editor, comparison or list to [resize it](docs/inspector.md#resize-a-sheet). Mitten remembers the size of each kind of sheet.
 - Save a `.mitten` recording with notes and reopen it offline. You can also import and export HAR files.
 - Choose **File → Create Redacted Report…** to review a [diagnostic snapshot](docs/privacy.md#create-a-redacted-report) of one request or the filtered rows. A read-only `.mittenreport` omits URLs, field names and values, payloads and note text. Status, order and timing ranges can still identify traffic.
 
