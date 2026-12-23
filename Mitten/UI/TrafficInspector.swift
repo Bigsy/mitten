@@ -49,7 +49,6 @@ struct TrafficInspector: View {
     var rules = RuleActions()
     var original: (() -> Void)?
     var comparison: ResponseComparison?
-    var comparisonParentSize: (() -> CGSize)?
     var showParcelClue = false
     var guideComparisonRequest = 0
     var didCompare: (() -> Void)?
@@ -246,7 +245,7 @@ struct TrafficInspector: View {
             if !showingContent {
                 ProgressView("Checking request…").padding(20)
             } else if let comparison {
-                ResponseComparisonView(comparison: comparison, parentSize: comparisonParentSize?())
+                ResponseComparisonView(comparison: comparison)
             }
         }
         #if DEBUG
@@ -512,19 +511,26 @@ private struct RequestTimingView: View {
 
     var body: some View {
         let timing = RequestTimingWaterfall(flow)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Request timing").font(.system(size: 15, weight: .semibold))
-                Spacer()
+        VStack(spacing: 0) {
+            PopoverHeader(title: "Request Timing") {
                 if let elapsed = timing.elapsed {
                     Text(Self.duration(elapsed))
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
                         .accessibilityLabel("Elapsed \(Self.duration(elapsed))")
                 } else {
                     Text(flow.isPending ? "Pending" : "Elapsed unavailable")
                         .font(Theme.control).foregroundStyle(Theme.secondary)
                 }
             }
+            phases(timing).padding(14)
+        }
+        .frame(width: 452)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.canvas)
+    }
+
+    private func phases(_ timing: RequestTimingWaterfall) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             Text(connectionLabel(timing.connection))
                 .font(Theme.control)
                 .foregroundStyle(Theme.secondary)
@@ -562,10 +568,6 @@ private struct RequestTimingView: View {
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .frame(width: 452)
-        .foregroundStyle(Theme.ink)
-        .background(Theme.inspector)
     }
 
     private func timingRow(title: String, spans: [ClosedRange<Double>], elapsed: Double?,

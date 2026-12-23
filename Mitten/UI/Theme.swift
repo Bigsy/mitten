@@ -19,6 +19,7 @@ enum Theme {
     static let onAccent = Palette.onAccent.color
     static let onSolid = Palette.onSolid.color
     static let field = Palette.field.color
+    static let fieldEdge = Palette.fieldEdge.color
     /// Text on a focused table's selection, which AppKit fills with selectedContentBackgroundColor from the
     /// system accent. White or black, whichever contrasts more; one of them always reaches 4.58:1.
     static let onSelection = Color(nsColor: Native.onSelection)
@@ -310,6 +311,8 @@ extension Theme {
         static let controlFill = ThemeColor(light: 0xE6E3DC, dark: 0x25272C, highContrastLight: 0xD9D5CC, highContrastDark: 0x34373D)
         static let controlHover = ThemeColor(light: 0xDCD8D0, dark: 0x2E3137, highContrastLight: 0xCCC7BC, highContrastDark: 0x41444B)
         static let field = ThemeColor(light: 0xF0EEE8, dark: 0x202227)
+        /// A field's outline. Its fill is close to the surface behind it, so the outline shows where to type.
+        static let fieldEdge = ThemeColor(light: 0xD2CEC4, dark: 0x3B3E45, highContrastLight: 0x777E87, highContrastDark: 0x8D939A)
         /// Quiet text that still carries information: section headers, counts, ports, hints.
         static let tertiary = ThemeColor(light: 0x676C74, dark: 0x8C9199, highContrastLight: 0x4B4F55, highContrastDark: 0xB3B6BB)
         /// Amber as text: the toolbar's LIVE label on chrome, and on a CaptureLive tint such as the Sent from Mitten tag.
@@ -380,10 +383,13 @@ extension NSColor {
 }
 
 extension View {
-    func hairline() -> some View {
-        overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.divider).frame(height: 0.5).allowsHitTesting(false)
-        }
+    func hairline(_ edge: VerticalAlignment = .bottom) -> some View {
+        overlay(alignment: Alignment(horizontal: .center, vertical: edge)) { SheetRule().allowsHitTesting(false) }
+    }
+
+    /// An outline one device pixel wide. Half a point would vanish, or blur, on a display that isn't Retina.
+    func pixelBorder(_ color: Color = Theme.divider, cornerRadius: CGFloat) -> some View {
+        modifier(PixelBorder(color: color, cornerRadius: cornerRadius))
     }
 
     /// Text on a table's selected row. A focused table's selection is the accent colour, so colours give way to
@@ -415,5 +421,18 @@ private struct SelectionInk: ViewModifier {
 struct WindowDragGestureArea: View {
     var body: some View {
         Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
+    }
+}
+
+private struct PixelBorder: ViewModifier {
+    let color: Color
+    let cornerRadius: CGFloat
+    @Environment(\.pixelLength) private var pixel
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(color, lineWidth: pixel)
+                .allowsHitTesting(false)
+        }
     }
 }

@@ -69,22 +69,28 @@ struct FlowNoteLine {
 /// A plain-text AppKit editor with a key-view loop owned by the sheet.
 @MainActor
 final class FlowNoteEditor: NSObject, NSTextViewDelegate {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 282),
-                          styleMask: [.titled], backing: .buffered, defer: false)
+    let window: NSWindow
     private let field = NoteTextView()
     private let cancelButton = SheetButton(title: "Cancel", target: nil, action: nil)
     private let applyButton = SheetButton(title: "Apply", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "")
     private let apply: (String) throws -> Void
+    private let parent: SheetParent
     private var current = true
 
-    init(text: String, apply: @escaping (String) throws -> Void) {
+    init(text: String, parent: SheetParent, apply: @escaping (String) throws -> Void) {
         self.apply = apply
+        self.parent = parent
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: parent.openingSize(for: .note)),
+                          styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         super.init()
         window.isReleasedWhenClosed = false
+        window.contentMinSize = parent.minimumSize(for: .note)
+        NotificationCenter.default.addObserver(self, selector: #selector(resized),
+                                               name: NSWindow.didEndLiveResizeNotification, object: window)
         window.title = "Flow Note"
         window.backgroundColor = NSColor(named: "TrafficCanvas")
-        let title = NSTextField(labelWithString: "Flow note")
+        let title = NSTextField(labelWithString: "Flow Note")
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         title.textColor = NSColor(named: "InspectorInk")
         let help = NSTextField(labelWithString: "Use File → Save Capture to keep this note.")
@@ -95,7 +101,7 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
         status.setAccessibilityIdentifier("flow-note-error")
 
         let editor = makeTextArea(text: text, title: title)
-        let details = NSStackView(views: [title, editor, help, status])
+        let details = NSStackView(views: [editor, help, status])
         details.orientation = .vertical
         details.alignment = .leading
         details.spacing = 8
@@ -113,21 +119,35 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
         controls.orientation = .horizontal
         controls.spacing = 8
 
+        // The note takes the height the other rows don't need.
+        editor.setContentHuggingPriority(.init(1), for: .vertical)
+        for row in [help, status] { row.setContentHuggingPriority(.required, for: .vertical) }
         let content = NSView()
         window.contentView = content
-        for view in [details, controls] {
+        let (top, bottom) = (Hairline(), Hairline())
+        for view in [title, top, details, bottom, controls] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
             details.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             details.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            details.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            // The same measurements as `SheetScaffold`.
+            title.leadingAnchor.constraint(equalTo: details.leadingAnchor),
+            title.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            top.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12),
+            details.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 16),
+            bottom.topAnchor.constraint(equalTo: details.bottomAnchor, constant: 16),
+            controls.topAnchor.constraint(equalTo: bottom.bottomAnchor, constant: 12),
+            top.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            top.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            bottom.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            bottom.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             editor.widthAnchor.constraint(equalTo: details.widthAnchor),
-            editor.heightAnchor.constraint(equalToConstant: 140),
+            editor.heightAnchor.constraint(greaterThanOrEqualToConstant: 80),
             status.widthAnchor.constraint(equalTo: details.widthAnchor),
             controls.trailingAnchor.constraint(equalTo: details.trailingAnchor),
-            controls.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+            controls.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
         ])
         window.autorecalculatesKeyViewLoop = false
         window.initialFirstResponder = field
@@ -164,12 +184,11 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         // The same recessed surface as `flatField()` in the SwiftUI sheets.
-        let surface = NSBox()
+        let surface = FieldBox()
         surface.boxType = .custom
         surface.titlePosition = .noTitle
         surface.cornerRadius = 8
-        surface.borderWidth = 0.5
-        surface.borderColor = NSColor(named: "InspectorDivider") ?? .separatorColor
+        surface.borderColor = Theme.Palette.fieldEdge.nsColor
         surface.fillColor = Theme.Palette.field.nsColor
         surface.contentViewMargins = .zero
         surface.contentView = scroll
@@ -194,6 +213,10 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
         if current { status.stringValue = "" }
     }
 
+    @objc private func resized() {
+        if let size = window.contentView?.frame.size { parent.remember(size, for: .note) }
+    }
+
     @objc private func submit() {
         guard current else { return }
         do {
@@ -216,6 +239,31 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
         status.stringValue = message
         NSAccessibility.post(element: window, notification: .announcementRequested,
                              userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    /// The AppKit counterpart of `SheetRule`.
+    private final class Hairline: NSView {
+        override var intrinsicContentSize: NSSize {
+            NSSize(width: NSView.noIntrinsicMetric, height: 1 / (window?.backingScaleFactor ?? 1))
+        }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            invalidateIntrinsicContentSize()
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor(named: "InspectorDivider")?.setFill()
+            bounds.fill()
+        }
+    }
+
+    /// A box whose outline is one device pixel wide.
+    private final class FieldBox: NSBox {
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            borderWidth = 1 / (window?.backingScaleFactor ?? 1)
+        }
     }
 
     private final class NoteTextView: NSTextView {

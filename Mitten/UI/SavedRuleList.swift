@@ -11,7 +11,6 @@ struct SavedRuleList: View {
     }
 
     let capture: CaptureSession
-    let parentSize: CGSize
     var fixture: Fixture?
     @State private var editing: SavedMockDraft?
     @State private var breakpoint: SavedRule?
@@ -104,20 +103,14 @@ struct SavedRuleList: View {
             Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
                 .buttonStyle(FlatButtonStyle(height: 28))
         }
-        .frame(minWidth: empty ? 650 : 620,
-               idealWidth: empty ? 650 : min(max(parentSize.width - 72, 620), 1_500),
-               maxWidth: empty ? 650 : 1_600,
-               minHeight: empty ? nil : 320,
-               idealHeight: empty ? nil : min(max(parentSize.height - 64, 320), 1_000),
-               maxHeight: empty ? nil : 1_100)
-        .presentationSizing(.fitted)
+        .resizableSheet(.savedRules, fittedWidth: empty ? 650 : nil)
         .sheet(item: $editing) { MockEditor(draft: $0, capture: capture, isNew: false) }
         .sheet(item: $breakpoint) { BreakpointRuleEditor(rule: $0, capture: capture) }
         .sheet(item: $mapRemote) { MapRemoteEditor(draft: $0, capture: capture) }
         .sheet(item: $rewrite) { RewriteRuleEditor(draft: $0, capture: capture, previewOnly: fixture != nil) }
         .sheet(item: $simulation) { NetworkSimulationEditor(draft: $0, capture: capture, previewOnly: fixture != nil) }
         .sheet(isPresented: $showingGroups) {
-            SavedRuleGroups(capture: capture, parentSize: parentSize, fixture: fixture)
+            SavedRuleGroups(capture: capture, fixture: fixture)
         }
         .task {
             if fixture?.groupPage != nil { showingGroups = true }

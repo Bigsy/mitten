@@ -102,7 +102,6 @@ struct SavedRuleGroups: View {
     }
 
     let capture: CaptureSession
-    let parentSize: CGSize
     let fixture: SavedRuleList.Fixture?
     @Environment(\.dismiss) private var dismiss
     @State private var page: Page = .manager
@@ -142,9 +141,7 @@ struct SavedRuleGroups: View {
                     .id(review.id)
             }
         }
-        .frame(width: min(max(parentSize.width - 280, 620), 840),
-               height: min(max(parentSize.height - 128, 360), 640))
-        .presentationSizing(.fitted)
+        .resizableSheet(.ruleGroups)
         .task {
             // Preview data never reaches the session's storage or publication APIs.
             guard !seededPreview, let preview = fixture?.groupPage else { return }

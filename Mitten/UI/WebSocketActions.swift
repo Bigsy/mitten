@@ -68,7 +68,7 @@ struct WebSocketActions: View {
         HStack(spacing: 0) {
             if controls.breakpoint != nil {
                 Button("Breakpoint…") { sheet = .breakpoint }
-                    .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
+                    .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple), height: 22))
             } else {
                 Menu {
                     Button("New Message…") { sheet = .compose(nil) }
@@ -80,8 +80,12 @@ struct WebSocketActions: View {
                     Button("Break on Next to Server") { arm(fromClient: true) }
                     Button("Break on Next to Client") { arm(fromClient: false) }
                 } label: {
-                    Label("Actions", systemImage: "paperplane")
+                    HStack(spacing: 6) {
+                        Label("Actions", systemImage: "paperplane")
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).accessibilityHidden(true)
+                    }
                 }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(FlatButtonStyle(height: 22))
                 .fixedSize()
                 .disabled(pending)
             }
@@ -115,7 +119,7 @@ struct WebSocketActions: View {
         Group {
             switch controls.breakpoint {
             case .armed:
-                SheetScaffold(title: "Waiting for the next message") {
+                SheetScaffold(title: "Waiting for the Next Message") {
                     SheetNote("The breakpoint expires after 30 seconds. The next matching message will pause for review.")
                 } footer: {
                     Spacer()
@@ -128,6 +132,7 @@ struct WebSocketActions: View {
                         }
                     }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(FlatButtonStyle(height: 28))
                     .disabled(pending)
                 }
                 .frame(width: 440, height: 180)
@@ -170,19 +175,12 @@ private struct WebSocketEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 HighlightedURL(url: FormattedPayload.visibleText(controls.url))
                 HStack {
-                    Picker("Direction", selection: $draft.fromClient) {
-                        Text("To server").tag(true)
-                        Text("To client").tag(false)
-                    }
-                    .disabled(held)
-                    Picker("Format", selection: $draft.binary) {
-                        Text("Text").tag(false)
-                        Text("Binary").tag(true)
-                    }
-                    .disabled(original != nil)
+                    FlatSegments("Direction", selection: $draft.fromClient,
+                                 [FlatChoice("To server", true), FlatChoice("To client", false)])
+                        .disabled(held)
+                    FlatSegments("Format", selection: $draft.binary, [FlatChoice("Text", false), FlatChoice("Binary", true)])
+                        .disabled(original != nil)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
                 FieldLabel(draft.binary || draft.useBase64 ? "Base64" : "UTF-8",
                            hint: payload.map { "\($0.count) bytes · 16 KiB limit" })
                 ReplayTextEditor(text: $draft.text, label: "WebSocket payload")
@@ -212,19 +210,19 @@ private struct WebSocketEditor: View {
                 Button("Resume Unchanged") { submit(.init(action: .resume, sequence: original.sequence)) }
                     .buttonStyle(FlatButtonStyle(height: 28))
             } else {
+                Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(FlatButtonStyle(height: 28))
-                Spacer()
             }
             Button(held ? "Apply & Resume" : draft.fromClient ? "Send to Server" : "Send to Client") {
                 guard let payload else { return }
                 submit(.init(action: held ? .resume : .send, fromClient: held ? nil : draft.fromClient,
                              kind: draft.binary ? .binary : .text, payload: payload, sequence: held ? original?.sequence : nil))
             }
-            .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
+            .buttonStyle(FlatButtonStyle(kind: .solid(held ? Theme.purple : Theme.blue), height: 28))
             .disabled(payload == nil || original?.canResend == false || (held && original?.payload == payload))
         }
-        .frame(width: 540, height: 385)
+        .resizableSheet(.webSocketMessage)
         .disabled(pending)
         .interactiveDismissDisabled(pending || held)
         .onChange(of: draft) { problem = nil }

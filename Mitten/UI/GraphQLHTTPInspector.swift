@@ -45,18 +45,26 @@ struct GraphQLHTTPInspector: View {
                 .disabled(inspection == nil)
                 .fixedSize()
                 .accessibilityIdentifier("graphql-details")
-                .popover(isPresented: $showingDetails, arrowEdge: .top) {
+                .sheet(isPresented: $showingDetails) {
                     Group {
                         if let inspection {
                             GraphQLHTTPDetails(inspection: inspection, transportStatus: transportStatus, importedFromHAR: job.flow.importedFromHAR) {
                                 showingDetails = false
                             }
                         } else {
-                            ProgressView("Reading GraphQL…").frame(width: 560, height: 400)
+                            // The response can arrive while this is open. Keep the way out while it is read again.
+                            SheetScaffold(title: "GraphQL Details") {
+                                ProgressView("Reading GraphQL…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } footer: {
+                                Spacer()
+                                Button("Done") { showingDetails = false }.keyboardShortcut(.cancelAction)
+                                    .buttonStyle(FlatButtonStyle(height: 28))
+                            }
                         }
                     }
+                    .resizableSheet(.graphQL)
                     .foregroundStyle(Theme.ink)
-                    .background(Theme.inspector)
+                    .background(Theme.canvas)
                 }
         }
         .font(Theme.control)
@@ -70,7 +78,12 @@ struct GraphQLHTTPInspector: View {
                 showingDetails = false
                 return
             }
-            guard let result = try? await job.load(), !Task.isCancelled, isCurrent(job) else { return }
+            let result = try? await job.load()
+            guard !Task.isCancelled, isCurrent(job) else { return }
+            guard let result else {
+                showingDetails = false
+                return
+            }
             loaded = (job, result)
             #if DEBUG
             if PreviewFlags.launch.contains("--preview"), PreviewFlags.launch.contains("--graphql-details") {
@@ -101,42 +114,35 @@ private struct GraphQLHTTPDetails: View {
     @State private var responseIndex = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("GraphQL Details").font(.headline)
-                    Text(importedFromHAR ? "\(transportStatus) · HAR representation" : transportStatus)
-                        .font(Theme.meta).foregroundStyle(Theme.secondary)
-                }
-                Spacer()
-                if inspection.hasErrors {
-                    let summary = inspection.positionalResults == nil ? inspection.responseSummary : "Batch · " + inspection.responseSummary
-                    Label(summary, systemImage: "exclamationmark.circle.fill")
-                        .font(Theme.control.weight(.medium))
-                        .foregroundStyle(Theme.failure)
-                }
-                Button("Done", action: done).keyboardShortcut(.cancelAction)
+        SheetScaffold(title: "GraphQL Details",
+                      subtitle: importedFromHAR ? "\(transportStatus) · HAR representation" : transportStatus) {
+            if inspection.hasErrors {
+                let summary = inspection.positionalResults == nil ? inspection.responseSummary : "Batch · " + inspection.responseSummary
+                Label(summary, systemImage: "exclamationmark.circle.fill")
+                    .font(Theme.control.weight(.medium))
+                    .foregroundStyle(Theme.failure)
             }
-            .padding(14)
-            Theme.divider.frame(height: 1)
+        } content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let message = inspection.batchMismatch { problemLine(message) }
                     requestSection
-                    Theme.divider.frame(height: 1)
+                    SheetRule()
                     responseSection
                 }
-                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
+        } footer: {
+            Spacer()
+            Button("Done", action: done).keyboardShortcut(.cancelAction)
+                .buttonStyle(FlatButtonStyle(height: 28))
         }
-        .frame(width: 570, height: 440)
     }
 
     @ViewBuilder private var requestSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("REQUEST").font(Theme.sectionHeader).foregroundStyle(Theme.secondary)
-                .accessibilityAddTraits(.isHeader)
+            FieldLabel("Request")
             switch inspection.request {
             case .unavailable(let reason):
                 Text(reason).foregroundStyle(Theme.secondary)
@@ -144,13 +150,11 @@ private struct GraphQLHTTPDetails: View {
                 let index = min(requestIndex, operations.count - 1)
                 let operation = operations[index]
                 if batch {
-                    Picker("Batch operation", selection: $requestIndex) {
-                        ForEach(operations.indices, id: \.self) { i in
-                            let title = GraphQLHTTPInspector.short(operations[i].title)
-                            let suffix = inspection.positionalResults.map { " · " + resultLabel($0[i]) } ?? ""
-                            Text("\(i + 1) · \(title)\(suffix)").tag(i)
-                        }
-                    }
+                    FlatMenuPicker("Batch operation", selection: $requestIndex, operations.indices.map { i in
+                        let title = GraphQLHTTPInspector.short(operations[i].title)
+                        let suffix = inspection.positionalResults.map { " · " + resultLabel($0[i]) } ?? ""
+                        return FlatChoice("\(i + 1) · \(title)\(suffix)", i)
+                    })
                     .onChange(of: operations.count) { requestIndex = min(requestIndex, operations.count - 1) }
                 }
                 Text(GraphQLHTTPInspector.short(operation.title))
@@ -175,8 +179,7 @@ private struct GraphQLHTTPDetails: View {
 
     @ViewBuilder private var responseSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("RESPONSE").font(Theme.sectionHeader).foregroundStyle(Theme.secondary)
-                .accessibilityAddTraits(.isHeader)
+            FieldLabel("Response")
             switch inspection.response {
             case .unavailable(let reason):
                 Text(reason).foregroundStyle(Theme.secondary)
@@ -188,11 +191,9 @@ private struct GraphQLHTTPDetails: View {
                     Text("Batch result \(index + 1) of \(responses.count) · by position")
                         .font(Theme.meta).foregroundStyle(Theme.secondary)
                 } else if batch {
-                    Picker("Batch result", selection: $responseIndex) {
-                        ForEach(responses.indices, id: \.self) { i in
-                            Text("\(i + 1) · \(resultLabel(responses[i]))").tag(i)
-                        }
-                    }
+                    FlatMenuPicker("Batch result", selection: $responseIndex, responses.indices.map { i in
+                        FlatChoice("\(i + 1) · \(resultLabel(responses[i]))", i)
+                    })
                     .onChange(of: responses.count) { responseIndex = min(responseIndex, responses.count - 1) }
                 }
                 if let count = response.errorCount {
@@ -224,20 +225,20 @@ private struct GraphQLDetailValue: View {
             Text(label).font(Theme.control.weight(.medium))
             Group {
                 if let prepared, prepared.0.utf8.elementsEqual(text.utf8) {
+                    // Long values scroll inside their box. A taller sheet gives them more room.
                     SelectablePayload(payload: prepared.1, label: label)
-                        .frame(height: prepared.2)
+                        .containerRelativeFrame(.vertical) { height, _ in min(prepared.2, max(190, height * 0.45)) }
                 } else {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 52)
                 }
             }
-            .background(Theme.chrome, in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.divider, lineWidth: 1))
+            .flatField()
         }
         .task(id: BodySource.retained(text)) {
             let result = await offMain { [text, json] in
                 let payload = FormattedPayload.format(text: text, whole: true, raw: !json).forDisplay()
                 let lines = payload.string.utf8.reduce(1) { $0 + ($1 == 10 ? 1 : 0) }
-                return (payload, CGFloat(min(190, max(52, lines * 16 + 16))))
+                return (payload, CGFloat(max(52, lines * 16 + 16)))
             }
             guard !Task.isCancelled else { return }
             prepared = (text, result.0, result.1)

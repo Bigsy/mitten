@@ -237,7 +237,7 @@ extension TrafficWindow {
             }
             if arguments.contains("--flow-note"), let id = store.selectedID, let target = store.noteTarget(for: id),
                let window = launch.inspectorWindow {
-                let editor = FlowNoteEditor(text: "Retry after the warehouse import finishes.") { _ in }
+                let editor = FlowNoteEditor(text: "Retry after the warehouse import finishes.", parent: sheetParent) { _ in }
                 noteDraft = NoteDraft(window: capture.windowGeneration, target: target, editor: editor)
                 window.beginSheet(editor.window) { _ in noteDraft = nil }
             }

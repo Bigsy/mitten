@@ -71,7 +71,7 @@ struct WatchPortsSheet: View {
             Spacer()
             Button("Done") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
+                .buttonStyle(FlatButtonStyle(height: 28))
         }
         .frame(width: 460)
         .task {

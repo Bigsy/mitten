@@ -3,11 +3,10 @@ import SwiftUI
 struct BaselineComparisonSheet: View {
     let store: FlowStore
     let pair: BaselineComparison.Pair
-    let parentSize: CGSize
 
     var body: some View {
         if let open = store.baselineComparison, open.pair == pair {
-            ResponseComparisonView(comparison: open.responses, parentSize: parentSize, acceptsBodyResult: { section, bodies in
+            ResponseComparisonView(comparison: open.responses, acceptsBodyResult: { section, bodies in
                 store.isCurrentBaselineComparison(pair, section: section, bodies: bodies)
             })
             .id(pair.id)
@@ -16,7 +15,7 @@ struct BaselineComparisonSheet: View {
 }
 
 struct ResponseComparisonView: View {
-    private enum BodyMode: String, CaseIterable {
+    enum BodyMode: String, CaseIterable {
         case text = "Text"
         case json = "JSON"
     }
@@ -64,18 +63,23 @@ struct ResponseComparisonView: View {
     }
 
     let comparison: ResponseComparison
-    let parentSize: CGSize?
     let acceptsBodyResult: (ResponseComparison.Section, BodyPair) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var section: ResponseComparison.Section
     @State private var bodyMode: BodyMode
     @State private var exclusions: JSONExclusions
     @State private var results: BodyResults?
+    #if DEBUG
+    struct SelectionForTesting {
+        let section: Binding<ResponseComparison.Section>
+        let bodyMode: Binding<BodyMode>
+    }
+    var observeSelectionForTesting: ((SelectionForTesting) -> Void)?
+    #endif
 
-    init(comparison: ResponseComparison, parentSize: CGSize? = nil,
+    init(comparison: ResponseComparison,
          acceptsBodyResult: @escaping (ResponseComparison.Section, BodyPair) -> Bool = { _, _ in true }) {
         self.comparison = comparison
-        self.parentSize = parentSize
         self.acceptsBodyResult = acceptsBodyResult
         var initial = comparison.initialSection
         var initialMode = BodyMode.text
@@ -109,28 +113,11 @@ struct ResponseComparisonView: View {
 
     var body: some View {
         let input = bodyInput
-        VStack(spacing: 0) {
-            HStack {
-                Text(comparison.kind.title).font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Picker("Compare", selection: $section) {
-                    ForEach(ResponseComparison.Section.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+        SheetScaffold(title: comparison.kind.title) {
+            FlatSegments("Compare", selection: $section,
+                         ResponseComparison.Section.allCases.map { FlatChoice($0.rawValue, $0) })
                 .accessibilityIdentifier("comparison-section")
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(FlatButtonStyle(height: 28))
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(14)
-            .background(Theme.chrome)
-            .hairline()
-
+        } content: {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if section == .requests {
@@ -138,10 +125,11 @@ struct ResponseComparisonView: View {
                     } else {
                         responseFields
                     }
-                    Divider().padding(.vertical, 12)
+                    SheetRule().padding(.vertical, 12)
                     bodyDetails(input)
                 }
-                .padding(16)
+                // Room for the highlight behind a changed row, which reaches past the text.
+                .padding(.horizontal, 5)
             }
             #if DEBUG
             // Reveal the fixture's body after asynchronous loading without foreground scrolling.
@@ -151,17 +139,17 @@ struct ResponseComparisonView: View {
             #endif
             .id(section)
             .accessibilityIdentifier(section == .requests ? "request-comparison" : "response-comparison")
+        } footer: {
+            Spacer()
+            Button("Done") { dismiss() }
+                .buttonStyle(FlatButtonStyle(height: 28))
+                .keyboardShortcut(.cancelAction)
         }
-        .font(Theme.control)
         .foregroundStyle(Theme.ink)
-        .background(Theme.inspector)
-        .frame(minWidth: 620,
-               idealWidth: parentSize.map { min(max($0.width - 72, 620), 1_000) } ?? 1_000,
-               maxWidth: 1_600,
-               minHeight: 360,
-               idealHeight: parentSize.map { min(max($0.height - 64, 360), 700) } ?? 700,
-               maxHeight: 1_100)
-        .presentationSizing(.fitted)
+        .resizableSheet(.comparison)
+        #if DEBUG
+        .onAppear { observeSelectionForTesting?(.init(section: $section, bodyMode: $bodyMode)) }
+        #endif
         .task(id: input) { await compareBody(input) }
     }
 
@@ -193,12 +181,7 @@ struct ResponseComparisonView: View {
         HStack {
             Text("Body").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
             Spacer()
-            Picker("Body view", selection: $bodyMode) {
-                ForEach(BodyMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            FlatSegments("Body view", selection: $bodyMode, BodyMode.allCases.map { FlatChoice($0.rawValue, $0) })
             .accessibilityIdentifier("comparison-body-mode")
         }
         .padding(.bottom, 8)
@@ -248,7 +231,7 @@ struct ResponseComparisonView: View {
                 .accessibilityLabel("\(comparison.kind.after) status: \(comparison.replay.statusLabel)")
         }
         .textSelection(.enabled)
-        Divider().padding(.vertical, 12)
+        SheetRule().padding(.vertical, 12)
         headers
     }
 
@@ -431,7 +414,9 @@ struct ResponseComparisonView: View {
                 Text(input.excludedPaths.isEmpty ? "JSON bodies match" : "No JSON differences outside excluded paths")
                     .foregroundStyle(Theme.secondary)
             } else {
-                jsonColumns {
+                columns {
+                    EmptyView()
+                } original: {
                     Text(comparison.kind.before).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
                 } replay: {
                     Text(afterName).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
@@ -457,10 +442,16 @@ struct ResponseComparisonView: View {
 
     private func jsonChange(_ change: SemanticJSONDiff.Change, input: BodyInput) -> some View {
         let kind = change.original == nil ? "Added" : change.replay == nil ? "Removed" : "Changed"
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(kind).fontWeight(.medium).foregroundStyle(Theme.secondary)
+        return columns {
+            VStack(alignment: .leading, spacing: 2) {
                 jsonPath(change.path)
+                Text(kind).foregroundStyle(Theme.secondary)
+            }
+        } original: {
+            jsonValue(change.original, name: comparison.kind.before)
+        } replay: {
+            HStack(alignment: .top, spacing: 8) {
+                jsonValue(change.replay, name: afterName)
                 Spacer(minLength: 0)
                 Button("Exclude") {
                     guard input == bodyInput, acceptsBodyResult(input.section, input.pair) else { return }
@@ -470,14 +461,9 @@ struct ResponseComparisonView: View {
                 .disabled(input.excludedPaths.count >= JSONExclusions.limit)
                 .accessibilityLabel("Exclude JSON path \(change.path)")
             }
-            jsonColumns {
-                jsonValue(change.original, name: comparison.kind.before)
-            } replay: {
-                jsonValue(change.replay, name: afterName)
-            }
         }
-        .padding(8)
-        .background(Theme.controlFill.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+        .padding(.vertical, 6)
+        .background { ChangedRow() }
         .padding(.bottom, 4)
     }
 
@@ -498,12 +484,12 @@ struct ResponseComparisonView: View {
             .accessibilityLabel("\(name): \(label)")
     }
 
-    private func jsonColumns<O: View, R: View>(@ViewBuilder original: () -> O,
-                                               @ViewBuilder replay: () -> R) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            original().frame(maxWidth: .infinity, alignment: .leading)
-            replay().frame(maxWidth: .infinity, alignment: .leading)
-        }
+}
+
+/// The highlight behind a row whose two sides differ. It reaches past the text, so the columns stay in line.
+private struct ChangedRow: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4).fill(Theme.controlFill.opacity(0.55)).padding(.horizontal, -5)
     }
 }
 
@@ -534,7 +520,7 @@ private struct RequestComparisonFields: View {
                 separator("Query · in URL order")
                 fields(query)
             }
-            Divider().padding(.vertical, 10)
+            SheetRule().padding(.vertical, 10)
             HStack {
                 Text("Headers").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -564,7 +550,7 @@ private struct RequestComparisonFields: View {
     }
 
     @ViewBuilder private func separator(_ title: String) -> some View {
-        Divider().padding(.vertical, 10)
+        SheetRule().padding(.vertical, 10)
         Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader).padding(.bottom, 4)
     }
 
@@ -587,11 +573,7 @@ private struct RequestComparisonFields: View {
         }
         .padding(.vertical, 4)
         .background {
-            if field.differs {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Theme.controlFill.opacity(0.55))
-                    .padding(.horizontal, -5)
-            }
+            if field.differs { ChangedRow() }
         }
     }
 
@@ -651,7 +633,12 @@ private func columns<L: View, O: View, R: View>(@ViewBuilder label: () -> L,
                                                 @ViewBuilder original: () -> O,
                                                 @ViewBuilder replay: () -> R) -> some View {
     HStack(alignment: .top, spacing: 14) {
-        label().frame(width: 156, alignment: .leading)
+        // The clear line keeps the column's width when a row has no label.
+        ZStack(alignment: .topLeading) {
+            Color.clear.frame(height: 0)
+            label()
+        }
+        .frame(width: 156)
         original().frame(maxWidth: .infinity, alignment: .leading)
         replay().frame(maxWidth: .infinity, alignment: .leading)
     }

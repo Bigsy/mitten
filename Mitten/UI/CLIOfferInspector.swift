@@ -46,8 +46,8 @@ struct CLIOfferInspector: View {
             Spacer()
             Button("Done", action: done)
                 .keyboardShortcut(.cancelAction)
-                .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple)))
+                .buttonStyle(FlatButtonStyle(height: 28))
         }
-        .frame(width: 860, height: 560)
+        .resizableSheet(.offeredRequest)
     }
 }

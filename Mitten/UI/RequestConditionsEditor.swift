@@ -153,15 +153,12 @@ private struct RequestConditionsEditor: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Match")
-                    Picker("Match conditions", selection: $draft.mode) {
-                        Text("All (AND)").tag(RuleConditions.Mode.all)
-                        Text("Any (OR)").tag(RuleConditions.Mode.any)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                    FlatSegments("Match conditions", selection: $draft.mode,
+                                 [FlatChoice("All (AND)", .all), FlatChoice("Any (OR)", .any)])
                     .accessibilityIdentifier("condition-mode")
                     Spacer()
                     Text("\(draft.rows.count) of \(RuleConditions.maximumItems)").foregroundStyle(Theme.secondary)
-                    Menu("Examples") {
+                    Menu {
                         Button("Missing authorization header") {
                             draft.addExample(.init(source: .header, name: "Authorization", comparison: .missing))
                         }
@@ -179,7 +176,10 @@ private struct RequestConditionsEditor: View {
                                 draft.addExample(.init(source: .json, name: "$.quantity", comparison: .greaterThan, value: "100"))
                             }
                         }
+                    } label: {
+                        FlatMenuLabel(title: "Examples")
                     }
+                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(FlatButtonStyle())
                     .fixedSize().disabled(draft.rows.count >= RuleConditions.maximumItems)
                     .accessibilityIdentifier("condition-examples")
                     Button { draft.rows.append(.init()) } label: {
@@ -211,7 +211,7 @@ private struct RequestConditionsEditor: View {
             }
         } footer: {
             Button("Remove All") { draft.rows.removeAll() }
-                .buttonStyle(FlatButtonStyle(kind: .quiet))
+                .buttonStyle(FlatButtonStyle(kind: .quiet, height: 28))
                 .disabled(draft.rows.isEmpty)
                 .accessibilityIdentifier("condition-clear")
             Spacer()
@@ -227,7 +227,7 @@ private struct RequestConditionsEditor: View {
             .disabled(problem != nil)
             .accessibilityIdentifier("condition-apply")
         }
-        .frame(width: 674, height: 404)
+        .resizableSheet(.conditions)
     }
 
     private var rows: some View {
@@ -258,7 +258,9 @@ private struct RequestConditionsEditor: View {
                 }
             }
         }
-        .flatField()
+        // An outline without a fill, so the fields in the rows stand out from it.
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .pixelBorder(Theme.fieldEdge, cornerRadius: 8)
     }
 }
 
@@ -269,21 +271,18 @@ private struct RequestConditionRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker("Source", selection: $row.source) {
+            FlatMenuPicker(label: "Source", title: row.source.title, selection: $row.source, height: 26, fills: true) {
                 ForEach(RuleConditions.Source.allCases, id: \.self) { source in
                     Text(source.title).tag(source).disabled(source == .json && !allowsJSON)
                 }
             }
-            .labelsHidden().frame(width: 92)
+            .frame(width: 92)
             .accessibilityIdentifier("condition-source")
             TextField("Field or path", text: $row.name, prompt: Text(row.source.example))
                 .lineField().accessibilityIdentifier("condition-name")
-            Picker("Comparison", selection: $row.comparison) {
-                ForEach(RuleConditions.Comparison.allCases, id: \.self) { comparison in
-                    Text(comparison.title).tag(comparison)
-                }
-            }
-            .labelsHidden().frame(width: 138)
+            FlatMenuPicker("Comparison", selection: $row.comparison, height: 26, fills: true,
+                           RuleConditions.Comparison.allCases.map { FlatChoice($0.title, $0) })
+                .frame(width: 138)
             .accessibilityIdentifier("condition-comparison")
             if row.comparison.takesValue {
                 TextField("Value", text: $row.value, prompt: Text("Value"))

@@ -58,7 +58,7 @@ final class ModalQueueTests: XCTestCase {
             .project(.details(details)), .project(.setup(window: UUID(), instance: id)),
             .replay(ReplayDraft()), .mock(try SavedMockDraft(rule: mockRule, appTitle: "Parcel")),
             .mapRemote(MapRemoteDraft(app: try XCTUnwrap(mockRule.app), appTitle: "Parcel", port: 8787, match: mockRule.match)),
-            .breakpointRule(mockRule), .rules, .customColumn(nil), .customColumn(TrafficCustomColumn(id: id, source: .query, name: "page")), .cliAccess(.manage),
+            .breakpointRule(mockRule), .rules, .customColumn(nil), .customColumn(TrafficCustomColumn(id: id, source: .query, name: "page")), .cliAccess(.manage), .pausedTraffic,
         ]
         XCTAssertEqual(Set(sheets.map(\.id)).count, sheets.count)
         XCTAssertEqual(sheets[2].certificate?.id, id.uuidString)

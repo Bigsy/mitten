@@ -37,7 +37,8 @@ class ParcelOriginParsingTests(unittest.TestCase):
     def test_bad_framing_and_json_have_responses_without_order_receipts(self):
         valid = b'{"quantity":1}'
         length = ("Content-Length", str(len(valid)))
-        nested = b"[" * 10_000 + b"]" * 10_000
+        # Python 3.14 and later parse more than 100,000 levels, so go well past any version's limit.
+        nested = b"[" * 1_000_000 + b"]" * 1_000_000
         cases = [
             ([], valid, 400),
             ([("Content-Length", "-1")], valid, 400),

@@ -105,13 +105,11 @@ struct CLIClientSetupConsentForm: View {
                 TextField("https://api.example.test:8443", text: $consent.originText).lineField()
                     .anchorPreference(key: CLIAccessSheet.LayoutAnchors.self, value: .bounds) { [.setupOrigin: $0] }
             }
-            Picker("Runtime", selection: $consent.runtime) {
-                ForEach(ClientSetup.Runtime.allCases) { runtime in
-                    Text(runtime.title).tag(Optional(runtime))
-                }
+            HStack(spacing: 10) {
+                FieldLabel("Runtime").accessibilityHidden(true)
+                FlatSegments("Runtime", selection: $consent.runtime, ClientSetup.Runtime.allCases.map { FlatChoice($0.title, $0) })
+                    .accessibilityIdentifier("cli-setup-runtime")
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("cli-setup-runtime")
 
             if let origin = consent.origin {
                 VStack(alignment: .leading, spacing: 4) {

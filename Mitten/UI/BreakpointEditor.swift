@@ -102,47 +102,44 @@ struct BreakpointQueue: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-            SheetRule()
+            SheetHeader(title: "Paused Traffic") { count }
             if holds.isEmpty {
                 SheetEmptyState(systemImage: "pause.circle", title: "Nothing is paused",
                                 message: "Requests and responses that hit a breakpoint wait here until you resume them.")
+                    .frame(maxHeight: .infinity)
             } else {
                 holdList
                 SheetRule()
                 if let hold = holds.first(where: { $0.id == selection }) {
-                    HeldMessageEditor(hold: hold, act: act).id(hold.id)
-                        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 14)
+                    HeldMessageEditor(hold: hold, act: act, done: { dismiss() }).id(hold.id)
                 } else {
                     Spacer(minLength: 0)
                 }
             }
+            if !holds.contains(where: { $0.id == selection }) {
+                SheetFooter {
+                    Spacer()
+                    DoneButton { dismiss() }
+                }
+            }
         }
-        // The width stays put so the popover only grows or shrinks downward as holds come and go.
-        .frame(width: 575, height: holds.isEmpty ? nil : 475, alignment: .topLeading)
+        .font(Theme.control)
+        .resizableSheet(.pausedTraffic)
         .background(Theme.canvas)
         .onChange(of: holds.map(\.id), initial: true) {
             if !holds.contains(where: { $0.id == selection }) { selection = holds.first?.id }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text("Paused Traffic").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-            if !holds.isEmpty {
-                Text(holds.count, format: .number)
-                    .font(Theme.meta.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Theme.purple)
-                    .padding(.horizontal, 6).frame(height: 17)
-                    .background(Theme.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .accessibilityLabel("\(holds.count) paused")
-            }
-            Spacer()
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-                .buttonStyle(FlatButtonStyle(kind: .quiet, height: 24))
-                .accessibilityLabel("Done")
+    @ViewBuilder private var count: some View {
+        if !holds.isEmpty {
+            Text(holds.count, format: .number)
+                .font(Theme.meta.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Theme.purple)
+                .padding(.horizontal, 6).frame(height: 17)
+                .background(Theme.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .accessibilityLabel("\(holds.count) paused")
         }
-        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 10)
     }
 
     private var holdList: some View {
@@ -156,7 +153,7 @@ struct BreakpointQueue: View {
                             .id(hold.id)
                     }
                 }
-                .padding(.horizontal, 8).padding(.vertical, 6)
+                .padding(.horizontal, 10).padding(.vertical, 6)
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: shown * Self.rowHeight + (shown - 1) * 2 + 12)
@@ -226,9 +223,20 @@ private struct HoldRow: View {
     }
 }
 
+private struct DoneButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Done", action: action).keyboardShortcut(.cancelAction)
+            .buttonStyle(FlatButtonStyle(height: 28))
+            .accessibilityLabel("Done")
+    }
+}
+
 private struct HeldMessageEditor: View {
     let hold: BreakpointHold
     let act: (BreakpointHold.ID, BreakpointAction) async throws -> Void
+    let done: () -> Void
     @State private var method: String
     @State private var url: String
     @State private var status: String
@@ -238,9 +246,11 @@ private struct HeldMessageEditor: View {
     @State private var problem: String?
     private let originalHeaders: String
 
-    init(hold: BreakpointHold, act: @escaping (BreakpointHold.ID, BreakpointAction) async throws -> Void) {
+    init(hold: BreakpointHold, act: @escaping (BreakpointHold.ID, BreakpointAction) async throws -> Void,
+         done: @escaping () -> Void) {
         self.hold = hold
         self.act = act
+        self.done = done
         let message = hold.message
         _method = State(initialValue: message.method)
         _url = State(initialValue: message.url)
@@ -251,7 +261,17 @@ private struct HeldMessageEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
+            message
+                .padding(.horizontal, 20).padding(.vertical, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            SheetFooter { actions }
+        }
+        .disabled(working)
+    }
+
+    private var message: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if let reason = hold.message.problem {
                 Text(reason).font(Theme.control).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -290,35 +310,34 @@ private struct HeldMessageEditor: View {
                     }
                 }
             }
-            if let problem {
-                Text(problem).font(Theme.control).foregroundStyle(Theme.failure)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
-                Label {
-                    Text("Auto-resumes at \(Date(timeIntervalSince1970: hold.expires).formatted(date: .omitted, time: .standard))")
-                } icon: {
-                    Image(systemName: "timer")
-                }
-                .labelStyle(FlatLabelStyle())
-                .font(Theme.control).foregroundStyle(Theme.tertiary)
-                Spacer()
-                Button("Abort", role: .destructive) { run { .abort } }
-                    .keyboardShortcut(.delete, modifiers: [.command, .shift])
-                    .buttonStyle(FlatButtonStyle(kind: .danger, height: 28))
-                    .accessibilityLabel("Abort")
-                Button("Resume Unchanged") { run { .resume(nil) } }
-                    .keyboardShortcut(.return, modifiers: [.command, .shift])
-                    .buttonStyle(FlatButtonStyle(height: 28))
-                    .accessibilityLabel("Resume Unchanged")
-                Button("Resume") { run { .resume(try edits()) } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
-                    .accessibilityLabel("Resume")
-                    .disabled(hold.message.headers == nil)
-            }
+            if let problem { SheetNote.problem(problem) }
         }
-        .disabled(working)
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button("Abort", role: .destructive) { run { .abort } }
+            .keyboardShortcut(.delete, modifiers: [.command, .shift])
+            .buttonStyle(FlatButtonStyle(kind: .danger, height: 28))
+            .accessibilityLabel("Abort")
+        Label {
+            Text("Auto-resumes at \(Date(timeIntervalSince1970: hold.expires).formatted(date: .omitted, time: .standard))")
+        } icon: {
+            Image(systemName: "timer")
+        }
+        .labelStyle(FlatLabelStyle())
+        .lineLimit(1)
+        .foregroundStyle(Theme.tertiary)
+        Spacer(minLength: 0)
+        DoneButton(action: done)
+        Button("Resume Unchanged") { run { .resume(nil) } }
+            .keyboardShortcut(.return, modifiers: [.command, .shift])
+            .buttonStyle(FlatButtonStyle(height: 28))
+            .accessibilityLabel("Resume Unchanged")
+        Button("Resume") { run { .resume(try edits()) } }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
+            .accessibilityLabel("Resume")
+            .disabled(hold.message.headers == nil)
     }
 
     private func edits() throws -> BreakpointEdits? {

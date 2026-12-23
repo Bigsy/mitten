@@ -4,7 +4,7 @@ extension View {
     /// A recessed, rounded surface for multi-line editors in sheets.
     func flatField() -> some View {
         background(Theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.divider, lineWidth: 0.5) }
+            .pixelBorder(Theme.fieldEdge, cornerRadius: 8)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
@@ -66,7 +66,7 @@ extension View {
             .padding(.horizontal, 8)
             .frame(height: 26)
             .background(Theme.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.divider, lineWidth: 0.5) }
+            .pixelBorder(Theme.fieldEdge, cornerRadius: 6)
     }
 }
 
@@ -152,6 +152,25 @@ struct SheetScaffold<Accessory: View, Content: View, Footer: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: title, subtitle: subtitle) { accessory }
+            content
+                .padding(.horizontal, 20).padding(.vertical, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            SheetFooter { footer }
+        }
+        .font(Theme.control)
+        .background(Theme.canvas)
+    }
+}
+
+/// A sheet's title bar. Use it on its own only when the content can't sit in a `SheetScaffold`.
+struct SheetHeader<Accessory: View>: View {
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
@@ -167,15 +186,22 @@ struct SheetScaffold<Accessory: View, Content: View, Footer: View>: View {
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 12)
             SheetRule()
-            content
-                .padding(.horizontal, 20).padding(.vertical, 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+/// A sheet's actions. The way out and then the main action go at the trailing end, anything else at the
+/// leading end. The main action is purple for rules and paused traffic, amber when it starts a capture and
+/// blue otherwise. Done is never coloured.
+struct SheetFooter<Actions: View>: View {
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
             SheetRule()
-            HStack(spacing: 8) { footer }
+            HStack(spacing: 8) { actions }
                 .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .font(Theme.control)
-        .background(Theme.canvas)
     }
 }
 
@@ -185,9 +211,11 @@ extension SheetScaffold where Accessory == EmptyView {
     }
 }
 
-/// A hairline across a sheet or popover.
+/// A line across a sheet or popover, one device pixel high.
 struct SheetRule: View {
-    var body: some View { Rectangle().fill(Theme.divider).frame(height: 0.5) }
+    @Environment(\.pixelLength) private var pixel
+
+    var body: some View { Rectangle().fill(Theme.divider).frame(height: pixel).accessibilityHidden(true) }
 }
 
 /// The title row of a popover, above a hairline.

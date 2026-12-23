@@ -155,11 +155,14 @@ struct RewriteRuleEditor: View {
             .buttonStyle(FlatButtonStyle(kind: .solid(Theme.purple), height: 28))
             .disabled(previewOnly || !valid || (enabled && !canEnable))
         }
-        .frame(width: 620, height: 505)
+        .resizableSheet(.rewrite)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
         .task(id: currentEdit) { await preview(currentEdit) }
     }
+
+    /// The replacement and its preview each take a share of the height left once the whole form fits.
+    private static func spareHeight(in height: CGFloat) -> CGFloat { max(0, height - 500) * 0.45 }
 
     private var scopeFields: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -167,13 +170,8 @@ struct RewriteRuleEditor: View {
                 FieldLabel("Applies to")
                 Spacer()
                 if draft.executable != nil {
-                    Picker("Application scope", selection: $useExecutable) {
-                        Text("Any App").tag(false)
-                        Text("This Executable").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    FlatSegments("Application scope", selection: $useExecutable,
+                                 [FlatChoice("Any App", false), FlatChoice("This Executable", true)])
                     .accessibilityIdentifier("rewrite-scope")
                 } else {
                     Text("Any App")
@@ -196,31 +194,18 @@ struct RewriteRuleEditor: View {
             HStack {
                 FieldLabel("Rewrite")
                 Spacer()
-                Picker("Phase", selection: Binding(get: { edit.phase }, set: selectPhase)) {
-                    Text("Request").tag(PausePhase.request)
-                    Text("Response").tag(PausePhase.response)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                FlatSegments("Phase", selection: Binding(get: { edit.phase }, set: selectPhase),
+                             [FlatChoice("Request", .request), FlatChoice("Response", .response)])
                 .accessibilityIdentifier("rewrite-phase")
-                Picker("Field", selection: Binding(get: { edit.kind }, set: selectKind)) {
-                    Text("Custom Header").tag(RewriteEdit.Kind.header)
-                    if edit.phase == .request { Text("Query Parameter").tag(RewriteEdit.Kind.query) }
-                    Text("JSON Member").tag(RewriteEdit.Kind.json)
-                    if edit.phase == .response { Text("Status Code").tag(RewriteEdit.Kind.status) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("rewrite-field")
-                .fixedSize()
+                FlatMenuPicker("Field", selection: Binding(get: { edit.kind }, set: selectKind),
+                               [FlatChoice("Custom Header", .header)]
+                                   + (edit.phase == .request ? [FlatChoice("Query Parameter", .query)] : [])
+                                   + [FlatChoice("JSON Member", .json)]
+                                   + (edit.phase == .response ? [FlatChoice("Status Code", .status)] : []))
+                    .accessibilityIdentifier("rewrite-field")
                 if edit.kind != .status {
-                    Picker("Operation", selection: $edit.remove) {
-                        Text(edit.kind == .header ? "Set" : "Replace").tag(false)
-                        Text("Remove").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    FlatSegments("Operation", selection: $edit.remove,
+                                 [FlatChoice(edit.kind == .header ? "Set" : "Replace", false), FlatChoice("Remove", true)])
                     .accessibilityIdentifier("rewrite-operation")
                 }
             }
@@ -249,7 +234,7 @@ struct RewriteRuleEditor: View {
             if !edit.remove {
                 if edit.kind == .json {
                     ReplayTextEditor(text: $edit.value, label: valueTitle)
-                        .frame(height: 58)
+                        .containerRelativeFrame(.vertical) { height, _ in 58 + Self.spareHeight(in: height) }
                         .flatField()
                         .accessibilityIdentifier("rewrite-value")
                 } else {
@@ -285,7 +270,7 @@ struct RewriteRuleEditor: View {
                     switch preview {
                     case .change(let before, let after):
                         RewriteValuesView(kind: result.edit.kind, before: before, after: after)
-                            .frame(height: 120)
+                            .containerRelativeFrame(.vertical) { height, _ in 120 + Self.spareHeight(in: height) }
                     case .unchanged(let message), .unavailable(let message):
                         SheetNote(message)
                     }

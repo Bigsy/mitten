@@ -229,7 +229,7 @@ struct MapRemoteEditor: View {
                 }
             }
         }
-        .frame(width: 620, height: 510)
+        .resizableSheet(.mapRemote)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
     }

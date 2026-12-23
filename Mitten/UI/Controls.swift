@@ -142,3 +142,129 @@ struct SegmentTrack<Content: View>: View {
             }
     }
 }
+
+/// One value in a flat picker.
+struct FlatChoice<Value: Hashable> {
+    let title: String
+    let value: Value
+
+    init(_ title: String, _ value: Value) {
+        self.title = title
+        self.value = value
+    }
+}
+
+/// Picks one of a few values. It looks like the inspector's tabs, so sheets need no native segmented control.
+struct FlatSegments<Value: Hashable>: View {
+    let label: String
+    @Binding var selection: Value
+    let choices: [FlatChoice<Value>]
+    @Environment(\.isEnabled) private var enabled
+    @FocusState private var focused: Value?
+
+    init(_ label: String, selection: Binding<Value>, _ choices: [FlatChoice<Value>]) {
+        self.label = label
+        _selection = selection
+        self.choices = choices
+    }
+
+    /// What an arrow key selects: the choice beside the selected one, or nil at either end. Tab can leave focus
+    /// on another segment, so that one only counts when nothing on offer is selected.
+    static func arrowTarget(from selection: Value, focused: Value, by step: Int, in choices: [FlatChoice<Value>]) -> Value? {
+        guard let index = choices.firstIndex(where: { $0.value == selection }) else { return focused }
+        return choices.indices.contains(index + step) ? choices[index + step].value : nil
+    }
+
+    var body: some View {
+        SegmentTrack {
+            ForEach(choices, id: \.value) { choice in
+                let selected = choice.value == selection
+                Button(choice.title) { if !selected { selection = choice.value } }
+                    .buttonStyle(InspectorTabStyle(selected: selected))
+                    .focused($focused, equals: choice.value)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        // As in a native segmented control, the arrow keys move the selection and focus goes with it.
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard enabled, let focused else { return .ignored }
+            let next = Self.arrowTarget(from: selection, focused: focused, by: press.key == .leftArrow ? -1 : 1, in: choices)
+            if let next { selection = next }
+            self.focused = next ?? selection
+            return .handled
+        }
+        .fixedSize()
+        .opacity(enabled ? 1 : 0.45)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Picks from a longer list: a flat button that shows the current value and opens a menu.
+struct FlatMenuPicker<Value: Hashable, Choices: View>: View {
+    let label: String
+    /// The current value, as the button shows it.
+    let title: String
+    @Binding var selection: Value
+    var height: CGFloat = 24
+    /// Fills the space it is given instead of fitting its title.
+    var fills = false
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        Menu {
+            Picker(label, selection: $selection) { choices }
+                .pickerStyle(.inline)
+                .labelsHidden()
+        } label: {
+            FlatMenuLabel(title: title, systemImage: "chevron.up.chevron.down", fills: fills)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(FlatButtonStyle(height: height))
+        .fixedSize(horizontal: !fills, vertical: true)
+        .accessibilityLabel(label)
+        .accessibilityValue(title)
+    }
+}
+
+/// The menu rows for a list of choices.
+struct FlatChoiceRows<Value: Hashable>: View {
+    let choices: [FlatChoice<Value>]
+    var body: some View { ForEach(choices, id: \.value) { Text(verbatim: $0.title).tag($0.value) } }
+}
+
+extension FlatMenuPicker where Choices == FlatChoiceRows<Value> {
+    init(_ label: String, selection: Binding<Value>, height: CGFloat = 24, fills: Bool = false, _ choices: [FlatChoice<Value>]) {
+        self.init(label: label, title: choices.first { $0.value == selection.wrappedValue }?.title ?? "",
+                  selection: selection, height: height, fills: fills) {
+            FlatChoiceRows(choices: choices)
+        }
+    }
+}
+
+/// The title and arrow of a flat menu button.
+struct FlatMenuLabel: View {
+    let title: String
+    var systemImage = "chevron.down"
+    var fills = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+            if fills { Spacer(minLength: 0) }
+            Image(systemName: systemImage).font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+        }
+    }
+}
+
+/// A flat button that stays tinted while it is on.
+struct FlatToggleStyle: ToggleStyle {
+    var height: CGFloat = 24
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: { configuration.label }
+            .buttonStyle(FlatButtonStyle(kind: configuration.isOn ? .tinted(Theme.blue) : .neutral, height: height))
+    }
+}

@@ -202,16 +202,9 @@ struct WebSocketInspector<Handshake: View>: View {
 
     private func toolbar(selected: WebSocketEvent?) -> some View {
         HStack(spacing: 8) {
-            Picker("Message direction", selection: $direction) {
-                ForEach(WebSocketMessageSearch.Direction.allCases, id: \.self) { choice in
-                    Text(choice.rawValue).tag(choice)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            .accessibilityLabel("Message direction")
-            .accessibilityIdentifier("websocket-direction")
+            FlatMenuPicker("Message direction", selection: $direction, height: 22,
+                           WebSocketMessageSearch.Direction.allCases.map { FlatChoice($0.rawValue, $0) })
+                .accessibilityIdentifier("websocket-direction")
 
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass").accessibilityHidden(true)
@@ -229,15 +222,15 @@ struct WebSocketInspector<Handshake: View>: View {
             .font(Theme.control)
             .foregroundStyle(Theme.secondary)
             .padding(.horizontal, 7)
-            .frame(height: 23)
-            .background(Theme.field, in: RoundedRectangle(cornerRadius: 5))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.divider) }
+            .frame(height: 22)
+            .background(Theme.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .pixelBorder(Theme.fieldEdge, cornerRadius: 6)
             .frame(maxWidth: 360)
 
             Spacer(minLength: 0)
             if !history.ended {
                 Toggle(isOn: $following) { Label("Follow", systemImage: "arrow.down.to.line") }
-                    .toggleStyle(.button)
+                    .toggleStyle(FlatToggleStyle(height: 22))
                     .help("Scroll to new messages as they arrive. Select a message to stop following.")
                     .accessibilityIdentifier("websocket-follow")
             }

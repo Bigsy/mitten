@@ -110,7 +110,6 @@ final class RedactedReportSession {
 
 struct RedactedReportSheet: View {
     let session: RedactedReportSession
-    let parentSize: CGSize
     let save: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
@@ -151,19 +150,18 @@ struct RedactedReportSheet: View {
                 session.cancel()
                 dismiss()
             }
-            .buttonStyle(FlatButtonStyle())
+            .buttonStyle(FlatButtonStyle(height: 28))
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("report-close")
             if session.isPreview, let save {
                 Button("Save Report…", action: save)
-                    .buttonStyle(FlatButtonStyle(kind: .primary))
+                    .buttonStyle(FlatButtonStyle(kind: .solid(Theme.blue), height: 28))
                     .keyboardShortcut(.defaultAction)
                     .disabled(session.report == nil || session.busy || session.saved)
                     .accessibilityIdentifier("report-save")
             }
         }
-        .frame(width: min(940, max(620, parentSize.width - 40)),
-               height: min(630, max(420, parentSize.height - 60)))
+        .resizableSheet(.report)
         .onDisappear { session.cancel() }
     }
 }
