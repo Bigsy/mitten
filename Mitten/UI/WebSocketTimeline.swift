@@ -87,6 +87,7 @@ struct WebSocketTimeline: NSViewRepresentable {
             let restyled = previous?.columns != next.columns
             let slide = previous == nil || restyled ? nil : WebSocketTimeline.slide(from: old, to: next.messages)
             let anchor = readingPosition(in: table, scroll: scroll, keeping: next.messages)
+            let oldHeight = table.rowHeight
             updating = true
             defer { updating = false }
             parent = next
@@ -117,7 +118,9 @@ struct WebSocketTimeline: NSViewRepresentable {
             if next.following {
                 if previous?.following != true || old.last?.id != next.messages.last?.id { scrollToNewest(in: scroll) }
             } else if let anchor, let row = messages.firstIndex(where: { $0.id == anchor.id }) {
-                scrollTo(table.rect(ofRow: row).minY - anchor.offset, in: scroll)
+                // A row cut off at the top stays cut off by the same share if the rows change height.
+                let offset = anchor.offset < 0 ? anchor.offset * table.rowHeight / oldHeight : anchor.offset
+                scrollTo(table.rect(ofRow: row).minY - offset, in: scroll)
             }
             revealPending(in: scroll)
         }

@@ -192,6 +192,14 @@ final class WebSocketTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.table.rowHeight, 41)
         XCTAssertEqual(timeline.visible.first, 21)
         XCTAssertEqual(timeline.table.selectedRow, 20)
+
+        // Most of row 21 is above the top. A shorter row must not leave it out of view altogether.
+        let table = timeline.table
+        let clip = table.enclosingScrollView!.contentView
+        clip.scroll(to: CGPoint(x: 0, y: table.rect(ofRow: 20).minY + 35))
+        timeline.show(columns: true)
+        XCTAssertEqual(table.rowHeight, 24)
+        XCTAssertEqual(table.rows(in: clip.documentVisibleRect).location, 20)
     }
 
     func testRowsDrawAndDescribeTheirMessage() throws {
