@@ -54,9 +54,9 @@ struct TrafficWindow: View {
     }
     @State private var dragStart: CGFloat?
     @State private var splitHeight: CGFloat = 700
-    @State private var filterFocusRequest = 0
+    @State var filterFocusRequest = 0
     @State private var savedFilterReveal: SavedFilterReveal
-    @State private var sidebarVisible = true
+    @State var sidebarVisible = true
     /// False while no part of the window can be seen. The table and running totals then wait for it.
     @State private var windowVisible = true
     #if DEBUG
@@ -70,11 +70,11 @@ struct TrafficWindow: View {
     @State private var trafficWidth: CGFloat
     @GestureState private var sidebarDrag: CGFloat = 0
     @State private var columnLayout: TrafficColumnLayout
-    @State private var sidebarFocusRequest = 0
+    @State var sidebarFocusRequest = 0
     @State private var sidebarRevealRequest: UUID?
     @State var pickedApp: MittenLaunch.AppPick?
     @State var pickedGrant: DevelopmentAppGrant?
-    @State private var pins: TrafficPins
+    @State var pins: TrafficPins
     @State var headerPreference: TrafficHeaderColumnPreference
     @State var bodySave: BodySaveJob?
     private static let sidebarWidthKey = "trafficSidebarWidth"
@@ -154,7 +154,7 @@ struct TrafficWindow: View {
     var backgroundSheetJobsIdle: Bool { requestTask == nil && mockTask == nil && bodySave == nil }
     var noteEntryAvailable: Bool { transitionStateAvailable && backgroundSheetJobsIdle }
 
-    private var cliControlWindowAvailable: Bool {
+    var cliControlWindowAvailable: Bool {
         !options.preview && launch.finished && !offlineOnly && !liveGuideAvailable && canOpenFiles &&
             backgroundSheetJobsIdle && launch.document == nil && launch.parcelSampleRequest == nil &&
             launch.liveGuideRequest == nil
@@ -165,7 +165,7 @@ struct TrafficWindow: View {
                                      (cliControlWindowAvailable && capture.canOfferCLICapture))
     }
 
-    private func showCLIAccess() {
+    func showCLIAccess() {
         guard canShowCLIAccess, !launch.hasNativeModal,
               let request = CLIAccessSheet.Request.offered(in: capture, allowsControl: cliControlWindowAvailable)
         else { return }
@@ -203,7 +203,7 @@ struct TrafficWindow: View {
         !options.preview && captureCommandStateAvailable && (capture.canStartLocalProject || capture.localProjectDetails != nil)
     }
 
-    private func showProject() {
+    func showProject() {
         guard canShowProject, !launch.hasNativeModal else { return }
         if let details = capture.localProjectDetails {
             sheets.present(.project(.details(details)))
@@ -216,7 +216,7 @@ struct TrafficWindow: View {
         }
     }
 
-    private var pickedHTTPS: TrafficSidebar.PickedHTTPS? {
+    var pickedHTTPS: TrafficSidebar.PickedHTTPS? {
         guard let scope = pickedApp?.app.scope, scope == store.scope else { return nil }
         guard let pickedGrant else { return .init(scope: scope, saved: false, active: false) }
         let saved = capture.appGrant(for: scope)?.evidence == pickedGrant.evidence
@@ -335,7 +335,7 @@ struct TrafficWindow: View {
         pickedApp = pick
     }
 
-    private func reviewPickedHTTPS() {
+    func reviewPickedHTTPS() {
         guard !blocksPicking, let pick = pickedApp, let pickedGrant, pick.app.scope == store.scope else { return }
         guard pick.app.isCurrent() else {
             self.pickedGrant = nil
@@ -344,7 +344,7 @@ struct TrafficWindow: View {
         showCertificate(.picked(pick.app.scope, pickedGrant))
     }
 
-    private func newRequest() {
+    func newRequest() {
         guard canEditRequests, transitionsAvailable, requestTask == nil else { return }
         sheets.present(.replay(ReplayDraft()))
     }
@@ -383,128 +383,16 @@ struct TrafficWindow: View {
         let startupStage = panel?.startupStage
         let showsTraffic = panel == nil || inlineSetup || startupStage != nil
         return VStack(spacing: 0) {
-            TrafficToolbar(capture: capture, options: options, previewLive: previewLive, previewPaused: $previewPaused,
-                           filterFocusRequest: $filterFocusRequest, canOpenFiles: canOpenFiles,
-                           savedFilters: savedFilters, savedFiltersAvailable: transitionStateAvailable,
-                           canUseSavedFilters: { transitionsAvailable },
-                           applySavedFilter: { savedFilterReveal.apply($0, to: store) },
-                           savedFilterTransferAvailable: backgroundSheetJobsIdle,
-                           transferSavedFilters: transferSavedFilters, restoreTrafficWindow: restoreTrafficWindow,
-                           showsCaptureSetup: showsCaptureSetup,
-                           certificateSheetOpen: sheets.contains(where: { $0.certificate != nil }), showCertificate: showCertificate,
-                           canConfigureCapture: { captureCommandsAvailable },
-                           toggleSidebar: toggleSidebar, openCapture: openCapture, saveCapture: saveCapture,
-                           exportHAR: exportHAR, showProject: showProject)
-            if capture.isParcelSample && !liveGuideAvailable {
-                if parcelGuideHidden {
-                    HStack {
-                        Label("Parcel sample", systemImage: "shippingbox").font(Theme.control)
-                        Button("Show guide") { parcelGuideHidden = false }
-                            .buttonStyle(FlatButtonStyle(kind: .quiet, height: 22))
-                        Spacer()
-                        parcelCaptureAction
-                    }
-                    .bannerStrip(horizontal: 14, vertical: 6, background: Theme.chrome)
-                } else {
-                    parcelSampleBar
-                }
-            }
-            if panel == nil, let issue = capture.issue {
-                CaptureIssueBanner(issue: issue, capture: capture, startCapture: startCaptureExplicitly,
-                                   showProject: showProject, guided: liveGuideAvailable)
-            }
-            #if DEBUG
-            if let busyPreviewIssue {
-                Label(busyPreviewIssue, systemImage: "exclamationmark.circle")
-                    .font(Theme.control)
-                    .foregroundStyle(Theme.failure)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .bannerStrip()
-                    .accessibilityIdentifier("busy-preview-issue")
-            }
-            #endif
-            if let progress = options.liveGuidePreview {
-                LiveCaptureGuide(progress: progress, start: progress == .start ? {} : nil,
-                                 unlockHTTPS: progress.unlocksHTTPS ? {} : nil, dismiss: {}).disabled(true)
-            } else if liveGuideAvailable, launch.document == nil, launch.parcelSampleRequest == nil {
-                liveGuideBar(panel)
-            }
-            if capture.capturesApps, let error = capture.policyError {
-                HStack {
-                    Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.failure)
-                        .accessibilityHidden(true)
-                    Text(error)
-                    Spacer()
-                    Button("Dismiss") { capture.dismissPolicyError() }
-                }
-                .font(Theme.control)
-                .bannerStrip()
-            }
-            if let inspectionNotice {
-                HStack {
-                    Text(verbatim: inspectionNotice)
-                    Spacer()
-                    Button("Dismiss") { self.inspectionNotice = nil }
-                }
-                .font(Theme.control)
-                .bannerStrip()
-                .accessibilityIdentifier("https-inspection-notice")
-            }
-            if capture.phase == .live, capture.capturesApps, !capture.developmentCATrusted,
-               !capture.developmentHTTPS.apps.isEmpty || capture.developmentHTTPS.services?.isEmpty == false {
-                HStack {
-                    Label("Saved HTTPS grants are waiting for CA trust.", systemImage: "lock")
-                    Spacer()
-                    Button("Review Certificate…") { showCertificate(.setup) }
-                }
-                .font(Theme.control)
-                .bannerStrip()
-            }
-            CaptureDiagnostics(store: store)
-            if let bodySave { BodySaveBar(job: bodySave) }
-            if let pickedHTTPS, pickedGrant != nil {
-                HStack {
-                    Spacer(minLength: 0)
-                    Button(pickedHTTPS.saved ? "Review HTTPS for This App…" : "Enable HTTPS for This App…",
-                           action: reviewPickedHTTPS)
-                        .accessibilityIdentifier("picked-app-https")
-                }
-                .font(Theme.control)
-                .bannerStrip(vertical: 5)
-            }
+            trafficToolbar
+            banners(panel: panel)
 
             HStack(spacing: 0) {
                 if sidebarVisible {
-                    TrafficSidebar(capture: capture, pins: pins, focusRequest: sidebarFocusRequest,
-                                   revealRequest: sidebarRevealRequest, pickedHTTPS: pickedHTTPS,
-                                   reviewHTTPS: { showCertificate(.scope($0)) },
-                                   inspectHTTPS: { showInspection($0) },
-                                   disableInspection: { disableSidebarInspection($0) },
-                                   inspectionDisabling: inspectionDisabling || !captureCommandStateAvailable,
-                                   previewInspection: options.preview &&
-                                       PreviewFlags.launch.contains("--sidebar-https-preview"),
-                                   watchPorts: offlineOnly ? nil : showWatchedPorts,
-                                   watchFailed: { alerts.present(.watchPort($0)) })
-                        .frame(width: displayedSidebarWidth - Self.sidebarDividerWidth)
+                    sidebar
                     sidebarDivider
                 }
                 VStack(spacing: 0) {
-                    TrafficScopeBar(store: store, savedRuleCount: savedRuleCount, canEditRequests: canEditRequests,
-                                    showsCount: !sidebarVisible, showRules: offlineOnly ? nil : showRules, newRequest: newRequest) {
-                        if let status = simulationStopStatus {
-                            StopSimulationButton(status: status, action: stopSimulation)
-                        }
-                        if !holds.isEmpty || breakpointQueue {
-                            Button { showBreakpoints() } label: {
-                                Label("Paused · \(holds.count)", systemImage: "pause.circle.fill")
-                            }
-                            .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
-                            .accessibilityIdentifier("paused-traffic")
-                            .popover(isPresented: $breakpointQueue, arrowEdge: .bottom) {
-                                BreakpointQueue(holds: holds, selection: $breakpointSelection, act: actOnBreakpoint)
-                            }
-                        }
-                    }
+                    scopeBar
                     responseBaselineBar
                     if inlineSetup, let panel {
                         if let startupStage {
@@ -522,50 +410,103 @@ struct TrafficWindow: View {
                         TrafficQuickFilterBar(store: store)
                         if store.query.searchesFullBodies { FullBodySearchBar(store: store) }
                     }
-                    GeometryReader { geometry in
-                        let height = geometry.size.height
-                        let detail = min(max(180, height * inspectorFraction), max(180, height - 167),
-                                         max(0, height - 77))
-                        VStack(spacing: 0) {
-                            if let panel, !showsTraffic {
-                                CaptureSetupPanel(state: panel, capture: capture, preview: options.preview,
-                                                  startCapture: startCaptureExplicitly)
-                                    .frame(height: height)
-                            } else {
-                                let showInspector = store.tableSelection != nil
-                                let tableHeight = max(0, height - detail - 7)
-                                if let trace = store.valueTrace {
-                                    ValueTraceView(store: store, trace: trace)
-                                        .id(ObjectIdentifier(trace))
-                                        .frame(height: tableHeight)
-                                } else {
-                                    table(height: tableHeight, startupStage: inlineSetup ? nil : startupStage)
-                                        .frame(height: tableHeight)
-                                }
-                                divider(height: height, detail: detail)
-                                ZStack {
-                                    MountedTrafficInspector(store: store) { flow in
-                                        VStack(spacing: 0) {
-                                            mapRemoteControls(for: flow)
-                                            inspector(flow, showingContent: showInspector)
-                                        }
-                                        .opacity(showInspector ? 1 : 0)
-                                        .disabled(!showInspector)
-                                        .allowsHitTesting(showInspector)
-                                        .accessibilityHidden(!showInspector)
-                                    }
-                                    if !showInspector { emptyInspector }
-                                }
-                                .frame(height: detail)
-                                .clipped()
-                            }
-                        }
-                        .coordinateSpace(name: "traffic-split")
-                        .onChange(of: height, initial: true) { splitHeight = height }
-                    }
+                    trafficSplit(panel: showsTraffic ? nil : panel, startupStage: inlineSetup ? nil : startupStage)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trafficWidth = $0 }
+        }
+    }
+
+    private var trafficToolbar: some View {
+        TrafficToolbar(capture: capture, options: options, previewLive: previewLive, previewPaused: $previewPaused,
+                       filterFocusRequest: $filterFocusRequest, canOpenFiles: canOpenFiles,
+                       savedFilters: savedFilters, savedFiltersAvailable: transitionStateAvailable,
+                       canUseSavedFilters: { transitionsAvailable },
+                       applySavedFilter: { savedFilterReveal.apply($0, to: store) },
+                       savedFilterTransferAvailable: backgroundSheetJobsIdle,
+                       transferSavedFilters: transferSavedFilters, restoreTrafficWindow: restoreTrafficWindow,
+                       showsCaptureSetup: showsCaptureSetup,
+                       certificateSheetOpen: sheets.contains(where: { $0.certificate != nil }), showCertificate: showCertificate,
+                       canConfigureCapture: { captureCommandsAvailable },
+                       toggleSidebar: toggleSidebar, openCapture: openCapture, saveCapture: saveCapture,
+                       exportHAR: exportHAR, showProject: showProject)
+    }
+
+    private var sidebar: some View {
+        TrafficSidebar(capture: capture, pins: pins, focusRequest: sidebarFocusRequest,
+                       revealRequest: sidebarRevealRequest, pickedHTTPS: pickedHTTPS,
+                       reviewHTTPS: { showCertificate(.scope($0)) },
+                       inspectHTTPS: { showInspection($0) },
+                       disableInspection: { disableSidebarInspection($0) },
+                       inspectionDisabling: inspectionDisabling || !captureCommandStateAvailable,
+                       previewInspection: options.preview &&
+                           PreviewFlags.launch.contains("--sidebar-https-preview"),
+                       watchPorts: offlineOnly ? nil : showWatchedPorts,
+                       watchFailed: { alerts.present(.watchPort($0)) })
+            .frame(width: displayedSidebarWidth - Self.sidebarDividerWidth)
+    }
+
+    private var scopeBar: some View {
+        TrafficScopeBar(store: store, savedRuleCount: savedRuleCount, canEditRequests: canEditRequests,
+                        showsCount: !sidebarVisible, showRules: offlineOnly ? nil : showRules, newRequest: newRequest) {
+            if let status = simulationStopStatus {
+                StopSimulationButton(status: status, action: stopSimulation)
+            }
+            if !holds.isEmpty || breakpointQueue {
+                Button { showBreakpoints() } label: {
+                    Label("Paused · \(holds.count)", systemImage: "pause.circle.fill")
+                }
+                .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
+                .accessibilityIdentifier("paused-traffic")
+                .popover(isPresented: $breakpointQueue, arrowEdge: .bottom) {
+                    BreakpointQueue(holds: holds, selection: $breakpointSelection, act: actOnBreakpoint)
+                }
+            }
+        }
+    }
+
+    /// The table over the inspector, or the setup panel alone while there is no traffic to show.
+    private func trafficSplit(panel: CaptureSetupPanel.State?, startupStage: CaptureSetupPanel.StartupStage?) -> some View {
+        GeometryReader { geometry in
+            let height = geometry.size.height
+            let detail = min(max(180, height * inspectorFraction), max(180, height - 167),
+                             max(0, height - 77))
+            VStack(spacing: 0) {
+                if let panel {
+                    CaptureSetupPanel(state: panel, capture: capture, preview: options.preview,
+                                      startCapture: startCaptureExplicitly)
+                        .frame(height: height)
+                } else {
+                    let showInspector = store.tableSelection != nil
+                    let tableHeight = max(0, height - detail - 7)
+                    if let trace = store.valueTrace {
+                        ValueTraceView(store: store, trace: trace)
+                            .id(ObjectIdentifier(trace))
+                            .frame(height: tableHeight)
+                    } else {
+                        table(height: tableHeight, startupStage: startupStage)
+                            .frame(height: tableHeight)
+                    }
+                    divider(height: height, detail: detail)
+                    ZStack {
+                        MountedTrafficInspector(store: store) { flow in
+                            VStack(spacing: 0) {
+                                mapRemoteControls(for: flow)
+                                inspector(flow, showingContent: showInspector)
+                            }
+                            .opacity(showInspector ? 1 : 0)
+                            .disabled(!showInspector)
+                            .allowsHitTesting(showInspector)
+                            .accessibilityHidden(!showInspector)
+                        }
+                        if !showInspector { emptyInspector }
+                    }
+                    .frame(height: detail)
+                    .clipped()
+                }
+            }
+            .coordinateSpace(name: "traffic-split")
+            .onChange(of: height, initial: true) { splitHeight = height }
         }
     }
 
@@ -603,107 +544,12 @@ struct TrafficWindow: View {
             mockTask?.cancel()
         }
         // The certificate sheet is attached outside the window's ink and tint, every other sheet inside, as each was.
-        .sheet(item: presentedSheet(certificate: false)) { sheet in
-            switch sheet {
-            case .cliAccess(let request):
-                CLIAccessSheet(capture: capture, request: request, canApproveControl: { cliControlWindowAvailable },
-                               canOpenOffer: {
-                                   backgroundSheetJobsIdle && noteDraft == nil && !filePanelVisible && !capture.fileBusy &&
-                                       NSApp.modalWindow == nil && launch.inspectorWindow?.attachedSheet?.attachedSheet == nil
-                               })
-            case .customColumn(let original):
-                CustomColumnSheet(column: original) { replacement in
-                    var columns = headerPreference.columns
-                    if let original {
-                        guard let index = columns.firstIndex(of: original) else { return }
-                        if let replacement { columns[index] = replacement }
-                        else { columns.remove(at: index) }
-                    } else if let replacement {
-                        columns.append(replacement)
-                    }
-                    headerPreference.setColumns(columns)
-                }
-            case .replay(let draft):
-                ReplayEditor(draft: draft, send: {
-                    guard !offlineOnly, launch.parcelSampleRequest == nil else { throw CaptureFileError.changed }
-                    return try await store.sendEditedRequest($0)
-                })
-            case .mock(let draft): MockEditor(draft: draft, capture: capture, isNew: true)
-            case .mapRemote(let draft): MapRemoteEditor(draft: draft, capture: capture)
-            case .rewriteRule(let draft): RewriteRuleEditor(draft: draft, capture: capture, previewOnly: options.preview)
-            case .simulationRule(let draft):
-                NetworkSimulationEditor(draft: draft, capture: capture, previewOnly: options.preview)
-            case .watchPorts:
-                #if DEBUG
-                WatchPortsSheet(capture: capture, fixture: options.preview ? PreviewFixture.listeningPorts : nil)
-                #else
-                WatchPortsSheet(capture: capture)
-                #endif
-            case .rules:
-                let parentSize = launch.inspectorWindow?.contentLayoutRect.size ?? options.size
-                #if DEBUG
-                SavedRuleList(capture: capture, parentSize: parentSize, fixture: savedRulesPreview)
-                #else
-                SavedRuleList(capture: capture, parentSize: parentSize)
-                #endif
-            case .breakpointRule(let rule): BreakpointRuleEditor(rule: rule, capture: capture)
-            case .project(.setup(let window, let instance)):
-                LocalProjectSetupSheet { request in
-                    sheets.current?.project?.id == instance.uuidString && launch.acceptsProjectSetup(in: window, capture: capture)
-                        && capture.startLocalProject(request)
-                }
-            case .project(.details(let details)):
-                LocalProjectDetailsSheet(details: details, active: capture.localProjectDetails?.id == details.id)
-            case .redactedReport(let session):
-                RedactedReportSheet(session: session, parentSize: comparisonParentSize,
-                                    save: session.isPreview ? { saveRedactedReport(session) } : nil)
-            case .certificate: EmptyView()
-            }
-        }
+        .sheet(item: presentedSheet(certificate: false), content: windowSheet)
         .background(Theme.canvas)
         .foregroundStyle(Theme.ink)
         .tint(Theme.selectionMark)
         .ignoresSafeArea(.container, edges: .top)
-        .focusedSceneValue(\.trafficCommand, { command in
-            guard sheets.current?.redactedReport == nil else { return }
-            switch command {
-            case .openCapture: openCapture()
-            case .saveCapture: saveCapture()
-            case .exportHAR(let scope): exportHAR(scope)
-            case .createRedactedReport(let scope): createRedactedReport(scope)
-            case .openRedactedReport: openRedactedReport()
-            case .newRequest: newRequest()
-            case .sidebar: toggleSidebar()
-            case .focusSidebar: sidebarVisible = true; sidebarFocusRequest += 1
-            case .apps: store.setScope(.all)
-            case .pin: pins.toggle(store.scope)
-            case .filter: filterFocusRequest += 1
-            case .toggleCapture:
-                guard !options.preview, captureCommandsAvailable else { return }
-                if capture.phase == .idle { startCaptureExplicitly() }
-                else if let grant = capture.cliAccess, grant.controlsCapture { grant.revoke() }
-                else { capture.stop() }
-            case .pause:
-                guard captureCommandsAvailable else { return }
-                if previewLive { previewPaused.toggle() }
-                else if let policy = capture.currentPolicy, !capture.pausePending {
-                    Task { await capture.setPaused(!policy.paused) }
-                }
-            case .certificate:
-                showCertificate(.setup)
-            case .publicCertificate:
-                showCertificate(.publicOnly)
-            case .cliAccess: showCLIAccess()
-            case .localProject: showProject()
-            case .watchPorts: showWatchedPorts()
-            case .grow: resize(36)
-            case .shrink: resize(-36)
-            case .responseBaseline(let action):
-                performResponseBaselineAction(action, for: store.selectedResponseReference)
-            case .headerColumn:
-                if transitionsAvailable, headerPreference.columns.count < TrafficHeaderColumnPreference.limit { sheets.present(.customColumn(nil)) }
-            }
-        })
+        .focusedSceneValue(\.trafficCommand, perform)
         .focusedSceneValue(\.redactedReportCommands,
                            RedactedReportCommands(store: store, available: transitionStateAvailable && backgroundSheetJobsIdle))
         .focusedSceneValue(\.localProjectCommandAvailable, canShowProject)
@@ -727,24 +573,7 @@ struct TrafficWindow: View {
         } message: { alert in
             Text(alert.message)
         }
-        .sheet(item: presentedSheet(certificate: true)) { sheet in
-            switch sheet.certificate ?? .setup {
-            case .setup: CertificateSetup(capture: capture, publicOnly: false)
-            case .publicOnly: CertificateSetup(capture: capture, publicOnly: true)
-            case .javaTrust: JavaTrustSheet(engine: capture.executable, preview: options.preview)
-            case .scope(let scope): CertificateSetup(capture: capture, publicOnly: false, scope: scope)
-            case .picked(let scope, let grant):
-                CertificateSetup(capture: capture, publicOnly: false, scope: scope, pickedGrant: grant)
-            case .guided(let id, let candidate):
-                let admission = guidedCertificateAdmission(id: id, session: candidate.session, candidate: candidate)
-                CertificateSetup(capture: capture, publicOnly: false, guided: candidate, guideAdmission: admission)
-            case .guidedPicker(let id, let session):
-                CertificateSetup(capture: capture, publicOnly: false,
-                                 guideAdmission: guidedCertificateAdmission(id: id, session: session))
-            case .inspection(let inspection):
-                CertificateSetup(capture: capture, publicOnly: false, inspection: inspection)
-            }
-        }
+        .sheet(item: presentedSheet(certificate: true)) { certificateSheet($0.certificate ?? .setup) }
     }
 
     /// The shown sheet, for the presenter attached for its kind. Closing it lets the next waiting sheet show.
@@ -921,7 +750,7 @@ struct TrafficWindow: View {
         }
     }
 
-    private func toggleSidebar() {
+    func toggleSidebar() {
         sidebarFocusRequest = 0
         sidebarVisible.toggle()
     }
@@ -1012,7 +841,7 @@ struct TrafficWindow: View {
         .background(Theme.inspector)
     }
 
-    private func showWatchedPorts() {
+    func showWatchedPorts() {
         if transitionsAvailable, !offlineOnly { sheets.present(.watchPorts) }
     }
 
@@ -1159,7 +988,7 @@ struct TrafficWindow: View {
         return min(max(180 / height, value), (height - 167) / height)
     }
 
-    private func resize(_ delta: CGFloat) {
+    func resize(_ delta: CGFloat) {
         guard inspectorVisible, splitHeight > 0 else { return }
         inspectorFraction = clamped(inspectorFraction + delta / splitHeight, height: splitHeight)
     }
