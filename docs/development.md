@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - An Apple Silicon Mac with macOS 26.6 or later and full Xcode 27. Complete Xcode's first-launch setup and check `xcodebuild -version` in your shell.
-- Python 3.12 for the host tests. For example, Homebrew's `python@3.12` provides `python3.12`. The tests use the Python standard library and the macOS `openssl` and HTTP/2-capable `curl` tools.
+- Python 3.12 or later for the host tests, checked up to 3.15. The [schema checks](#build-and-test) need 3.12, which Homebrew's `python@3.12` provides as `python3.12`. The tests use the Python standard library and the macOS `openssl` and HTTP/2-capable `curl` tools.
 - HTTPS access to `downloads.mitmproxy.org` for the first build. Xcode downloads the pinned arm64 runtime, checks its SHA-256 and verifies the extracted app's code signature before embedding it. See the [runtime notes](../Engine/Runtime/README.md).
 
 ## Build and test
