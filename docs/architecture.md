@@ -24,6 +24,7 @@ The app sends rules and breakpoint actions back over the event socket as version
 - [Custom columns](../Mitten/Model/TrafficColumnValues.swift) compute JSON values in bounded batches. The table loads visible cells as you scroll. Sorting can require values for every row matching the filter. Changes to a flow invalidate its cached values before the next read.
 - [HTTP GraphQL inspection](../Mitten/Model/GraphQLHTTP.swift) pairs operations with response data and errors. [Subscription links](../Mitten/Model/GraphQLWebSocket.swift) use the retained message history of one connection. Reused identifiers and gaps can make a link ambiguous.
 - The [timing waterfall](../Mitten/Model/TrafficFlow.swift) uses observed exchange and connection milestones. Setup can overlap other work. Missing measurements remain unknown, and a reused connection does not incur a second setup interval.
+- The [WebSocket timeline](../Mitten/UI/WebSocketTimeline.swift) is a native table with fixed row heights. New messages are added at the end and old ones removed from the front without rebuilding the rows between them.
 - A [live stream window](../Mitten/Model/ResponseStream.swift) carries up to 32 KiB and an absolute byte offset. The bridge reports the observed byte count separately at completion. The inspector can identify a missed tail even if the last live update was dropped. Replay, export and body storage retain their own completeness checks.
 
 ### Saved rule groups

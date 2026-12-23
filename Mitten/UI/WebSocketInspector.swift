@@ -23,14 +23,9 @@ struct WebSocketInspector<Handshake: View>: View {
     @State private var following = false
     @State private var results = WebSocketSearchCache()
     @State private var graphQLIndex: GraphQLWebSocketIndex?
-    @State private var graphQLReveal: RevealedMessage?
+    @State private var graphQLReveal: WebSocketTimeline.Reveal?
     @State private var dismissedSectionTrace: UUID?
     @State private var dismissedMessageTrace: UUID?
-
-    private struct RevealedMessage: Equatable {
-        let id: Int
-        let revision: UUID
-    }
 
     private struct GraphQLJob: Equatable, Sendable {
         let subprotocol: GraphQLWebSocketProtocol
@@ -51,11 +46,11 @@ struct WebSocketInspector<Handshake: View>: View {
         }
     }
 
-    private var linkedMessage: RevealedMessage? {
+    private var linkedMessage: WebSocketTimeline.Reveal? {
         guard let traceDestination, case .webSocket(let sequence, let fromClient) = traceDestination.location,
               history.messages.contains(where: { $0.sequence == sequence && $0.fromClient == fromClient
                   && $0.kind == .text && $0.payload?.isEmpty == false }) else { return nil }
-        return RevealedMessage(id: sequence, revision: traceDestination.revision)
+        return WebSocketTimeline.Reveal(id: sequence, revision: traceDestination.revision)
     }
 
     var body: some View {
@@ -106,7 +101,7 @@ struct WebSocketInspector<Handshake: View>: View {
         dismissReveal()
         following = false
         selectedID = sequence
-        graphQLReveal = RevealedMessage(id: sequence, revision: UUID())
+        graphQLReveal = WebSocketTimeline.Reveal(id: sequence, revision: UUID())
     }
 
     private func sectionButton(_ title: String, _ choice: Section, displayed: Section, id: String) -> some View {
@@ -137,7 +132,7 @@ struct WebSocketInspector<Handshake: View>: View {
             .accessibilityIdentifier("websocket-connection-state")
     }
 
-    private func messages(revealed: RevealedMessage?) -> some View {
+    private func messages(revealed: WebSocketTimeline.Reveal?) -> some View {
         let visible = visibleMessages(revealed: revealed)
         let selection = WebSocketMessageSearch.retainedSelection(revealed?.id ?? selectedID, in: history, visible: visible)
         let selected = WebSocketMessageSearch.selected(selection, in: visible)
@@ -196,7 +191,7 @@ struct WebSocketInspector<Handshake: View>: View {
         .onDisappear { results.clear() }
     }
 
-    private func visibleMessages(revealed: RevealedMessage?) -> [WebSocketEvent] {
+    private func visibleMessages(revealed: WebSocketTimeline.Reveal?) -> [WebSocketEvent] {
         var visible = results.matches(in: history, direction: direction, query: query)
         guard let revealed, !visible.contains(where: { $0.id == revealed.id }),
               let event = history.messages.first(where: { $0.id == revealed.id }) else { return visible }
@@ -256,16 +251,9 @@ struct WebSocketInspector<Handshake: View>: View {
         .background(Theme.chrome)
     }
 
-    private func timeline(_ visible: [WebSocketEvent], selected: WebSocketEvent?, revealed: RevealedMessage?,
+    private func timeline(_ visible: [WebSocketEvent], selected: WebSocketEvent?, revealed: WebSocketTimeline.Reveal?,
                           graphQL: GraphQLWebSocketIndex?, width: CGFloat) -> some View {
         let columns = width >= 480
-        let selection = Binding(get: { selected?.id }, set: { id in
-            if let id, visible.contains(where: { $0.id == id }) {
-                following = false
-                selectedID = id
-                if let revealed, id != revealed.id { dismissReveal() }
-            }
-        })
         return VStack(spacing: 0) {
             if columns && !visible.isEmpty {
                 WebSocketTimelineColumns {
@@ -293,31 +281,11 @@ struct WebSocketInspector<Handshake: View>: View {
                     .foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollViewReader { proxy in
-                    List(selection: selection) {
-                        ForEach(visible) { event in
-                            WebSocketTimelineRow(event: event, openedAt: history.opened.timestamp, columns: columns,
-                                                 graphQL: graphQL?.link(for: event.id))
-                                .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
-                                .tag(event.id)
-                        }
-                    }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .accessibilityLabel("WebSocket message timeline")
-                    .accessibilityIdentifier("websocket-timeline")
-                    .onChange(of: following && revealed == nil ? visible.last?.id : nil, initial: true) { _, newest in
-                        if let newest { proxy.scrollTo(newest, anchor: .bottom) }
-                    }
-                    .task(id: revealed) {
-                        guard let revealed, visible.contains(where: { $0.id == revealed.id }) else { return }
-                        // A link can mount the timeline. Let the list install its rows before using its proxy.
-                        await withCheckedContinuation { continuation in
-                            DispatchQueue.main.async { continuation.resume() }
-                        }
-                        guard !Task.isCancelled else { return }
-                        proxy.scrollTo(revealed.id, anchor: .center)
-                    }
+                WebSocketTimeline(messages: visible, openedAt: history.opened.timestamp, columns: columns, graphQL: graphQL,
+                                  selection: selected?.id, following: following && revealed == nil, reveal: revealed) { id in
+                    following = false
+                    selectedID = id
+                    if let revealed, id != revealed.id { dismissReveal() }
                 }
             }
             HStack(spacing: 8) {
@@ -477,87 +445,15 @@ private struct WebSocketTimelineColumns<Order: View, Time: View, Direction: View
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            values.0.frame(width: 37, alignment: .trailing)
-            values.1.frame(width: 76, alignment: .trailing)
-            values.2.frame(width: 70, alignment: .leading)
-            values.3.frame(width: 45, alignment: .leading)
-            values.4.frame(width: 55, alignment: .trailing)
+        HStack(spacing: WebSocketTimelineLayout.spacing) {
+            values.0.frame(width: WebSocketTimelineLayout.order, alignment: .trailing)
+            values.1.frame(width: WebSocketTimelineLayout.elapsed, alignment: .trailing)
+            values.2.frame(width: WebSocketTimelineLayout.direction, alignment: .leading)
+            values.3.frame(width: WebSocketTimelineLayout.kind, alignment: .leading)
+            values.4.frame(width: WebSocketTimelineLayout.size, alignment: .trailing)
             values.5.frame(maxWidth: .infinity, alignment: .leading)
         }
         .lineLimit(1)
-    }
-}
-
-private struct WebSocketTimelineRow: View {
-    let event: WebSocketEvent
-    let openedAt: Double
-    let columns: Bool
-    let graphQL: GraphQLWebSocketIndex.Link?
-
-    var body: some View {
-        let time = WebSocketMessageDisplay.elapsed(event.timestamp, since: openedAt)
-        let kind = event.kind == .binary ? "Binary" : "Text"
-        let size = ByteSize.text(Int64(event.byteCount ?? 0), compactBytes: true)
-        let rawPreview = WebSocketMessageDisplay.preview(event)
-        let summary = graphQL.map { "\($0.shortTitle) · ID \($0.message.displayID) · \(rawPreview)" } ?? rawPreview
-        let spokenSummary = graphQL.map { "\($0.title) · ID \($0.message.displayID) · \(rawPreview)" } ?? rawPreview
-        let displayKind = graphQL?.message.type ?? kind
-        let columnSummary = graphQL.map { "\($0.message.type) · \(summary)" } ?? summary
-        let flags = WebSocketMessageDisplay.flags(event)
-        let direction = event.fromClient == true ? "Sent from client to server" : "Received from server by client"
-        Group {
-            if columns {
-                WebSocketTimelineColumns {
-                    Text("\(event.sequence)").font(Theme.meta)
-                    Text(time).font(Theme.meta)
-                    directionLabel
-                    Text(kind)
-                    Text(size).font(Theme.meta)
-                    HStack(spacing: 4) {
-                        Text(verbatim: columnSummary).font(Theme.meta)
-                        if let flag = flags.first { flagLabel(flag) }
-                    }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("#\(event.sequence) · \(time)").font(Theme.meta)
-                        directionLabel
-                        Spacer(minLength: 0)
-                        Text(size).font(Theme.meta)
-                    }
-                    HStack(spacing: 6) {
-                        Text(verbatim: displayKind).foregroundStyle(Theme.secondary)
-                        Text(verbatim: summary).font(Theme.meta)
-                        if let flag = flags.first { flagLabel(flag) }
-                    }
-                }
-            }
-        }
-        .font(Theme.control)
-        .lineLimit(1)
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel((["Message \(event.sequence)", time, direction, displayKind, "\(event.byteCount ?? 0) bytes", spokenSummary] + flags)
-            .joined(separator: ", "))
-        .accessibilityIdentifier("websocket-message-\(event.sequence)")
-    }
-
-    private var directionLabel: some View {
-        let sent = event.fromClient == true
-        return Label(sent ? "Sent" : "Received", systemImage: sent ? "arrow.up.right" : "arrow.down.left")
-            .labelStyle(FlatLabelStyle())
-            .help(sent ? "Client to server" : "Server to client")
-    }
-
-    private func flagLabel(_ flag: String) -> some View {
-        Text(flag)
-            .font(Theme.sectionHeader)
-            .padding(.horizontal, 4)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 3))
-            .fixedSize()
     }
 }
 

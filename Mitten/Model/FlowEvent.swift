@@ -94,11 +94,11 @@ struct MessageSnapshot: Codable, Equatable, Sendable {
     var trailersTruncated: Bool? = nil
     var replayUnsupported: String? = nil
     /// The body kept on disk, from a stored event, local send or imported v2 capture.
-    var stored: StoredBody? = nil
+    @Boxed var stored: StoredBody? = nil
     /// The first chunks of a streamed body, from `preview` events: shown while the body arrives and until
     /// its complete body loads. Kept apart from `body`, so HAR export, replay and mocks see exactly what
     /// they saw before streamed bodies had previews. Kept separately in v2 captures.
-    var streamPreview: BodyPreview? = nil
+    @Boxed var streamPreview: BodyPreview? = nil
     /// For HAR messages, storage and previews describe a supplied representation. Only the
     /// archive's separate bodySize field can describe its reported wire size.
     var harBody: HARBody? = nil

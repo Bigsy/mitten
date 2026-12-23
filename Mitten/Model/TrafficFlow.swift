@@ -69,30 +69,30 @@ struct TrafficFlow: Codable, Identifiable, Equatable, Sendable {
     var replayOf: String?
     var appScope: TrafficScope?
     var domainScope: TrafficScope?
-    var tunnel: FlowTunnel? = nil
-    var nativeTunnel: NativeTunnel? = nil
-    var developmentMock: DevelopmentMockEvidence? = nil
+    @Boxed var tunnel: FlowTunnel? = nil
+    @Boxed var nativeTunnel: NativeTunnel? = nil
+    @Boxed var developmentMock: DevelopmentMockEvidence? = nil
     var anyAppRuleSession: String? = nil
     var anyAppResponseBreakpointSession: String? = nil
-    var mapRemoteEvidence: DevelopmentMockEvidence? = nil
+    @Boxed var mapRemoteEvidence: DevelopmentMockEvidence? = nil
     var anyAppMapRemoteSession: String? = nil
     private(set) var anyAppSimulationSession: String? = nil
-    var ruleExecutable: RuleExecutable? = nil
+    @Boxed var ruleExecutable: RuleExecutable? = nil
     var mappedOrigin: String? = nil
     var mappedPath: String? = nil
-    private(set) var ruleDecisions: RuleDecisions? = nil
+    @Boxed private(set) var ruleDecisions: RuleDecisions? = nil
     // Only the fixed rule classification belongs in native recordings.
-    var rewriteEvidence: RewriteEvidence? = nil
+    @Boxed var rewriteEvidence: RewriteEvidence? = nil
     // The settings and outcome are live evidence from the engine.
-    private(set) var simulationEvidence: NetworkSimulation? = nil
+    @Boxed private(set) var simulationEvidence: NetworkSimulation? = nil
     private(set) var simulationAttempt: Int? = nil
     var destination: String? = nil
     var note: String? = nil
     /// Sticky once any event says so: the request body went upstream while it arrived. Nil when it did not,
     /// so a capture of rows that never streamed is written as before.
     var requestStreamed: Bool? = nil
-    var webSocket: WebSocketHistory? = nil
-    var timing: RequestTiming? = nil
+    @Boxed var webSocket: WebSocketHistory? = nil
+    @Boxed var timing: RequestTiming? = nil
 
     // Native recordings do not carry live rule eligibility or simulation settings.
     private enum CodingKeys: String, CodingKey {
