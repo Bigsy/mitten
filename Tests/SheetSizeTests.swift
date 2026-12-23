@@ -37,6 +37,15 @@ final class SheetSizeTests: XCTestCase {
                        ResizableSheet.mock.minimum)
     }
 
+    func testASheetFitsAScreenSmallerThanItsMinimum() {
+        let screen = CGSize(width: 1_024, height: 560)
+        XCTAssertEqual(ResizableSheet.mock.minimum(on: screen), CGSize(width: 620, height: 560))
+        XCTAssertEqual(ResizableSheet.mock.openingSize(over: CGSize(width: 1_024, height: 530), on: screen, remembered: nil),
+                       CGSize(width: 900, height: 560))
+        XCTAssertEqual(ResizableSheet.mock.openingSize(over: nil, on: screen, remembered: CGSize(width: 2_000, height: 1_000)), screen)
+        XCTAssertEqual(ResizableSheet.mock.minimum(on: CGSize(width: 3_840, height: 2_100)), ResizableSheet.mock.minimum)
+    }
+
     func testEachSheetRemembersItsOwnSizeAndIgnoresUnusableValues() {
         ResizableSheet.mock.remember(CGSize(width: 1_000, height: 800), in: defaults)
         XCTAssertEqual(ResizableSheet.mock.rememberedSize(in: defaults), CGSize(width: 1_000, height: 800))

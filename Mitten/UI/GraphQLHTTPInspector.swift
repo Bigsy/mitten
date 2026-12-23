@@ -52,7 +52,14 @@ struct GraphQLHTTPInspector: View {
                                 showingDetails = false
                             }
                         } else {
-                            ProgressView("Reading GraphQL…")
+                            // The response can arrive while this is open. Keep the way out while it is read again.
+                            SheetScaffold(title: "GraphQL Details") {
+                                ProgressView("Reading GraphQL…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } footer: {
+                                Spacer()
+                                Button("Done") { showingDetails = false }.keyboardShortcut(.cancelAction)
+                                    .buttonStyle(FlatButtonStyle(height: 28))
+                            }
                         }
                     }
                     .resizableSheet(.graphQL)
@@ -71,7 +78,12 @@ struct GraphQLHTTPInspector: View {
                 showingDetails = false
                 return
             }
-            guard let result = try? await job.load(), !Task.isCancelled, isCurrent(job) else { return }
+            let result = try? await job.load()
+            guard !Task.isCancelled, isCurrent(job) else { return }
+            guard let result else {
+                showingDetails = false
+                return
+            }
             loaded = (job, result)
             #if DEBUG
             if PreviewFlags.launch.contains("--preview"), PreviewFlags.launch.contains("--graphql-details") {

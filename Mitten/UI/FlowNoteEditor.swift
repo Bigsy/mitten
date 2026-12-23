@@ -85,7 +85,7 @@ final class FlowNoteEditor: NSObject, NSTextViewDelegate {
                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         super.init()
         window.isReleasedWhenClosed = false
-        window.contentMinSize = ResizableSheet.note.minimum
+        window.contentMinSize = parent.minimumSize(for: .note)
         NotificationCenter.default.addObserver(self, selector: #selector(resized),
                                                name: NSWindow.didEndLiveResizeNotification, object: window)
         window.title = "Flow Note"

@@ -7,7 +7,7 @@ enum ResizableSheet: String, CaseIterable {
     case request, mock, mapRemote, rewrite, simulation, conditions, webSocketMessage, pausedTraffic
     case graphQL, comparison, rewriteComparison, savedRules, ruleGroups, report, offeredRequest, note
 
-    /// The smallest size that keeps the form usable. A sheet never opens or shrinks below it.
+    /// The smallest size that keeps the form usable. A sheet only goes below it to fit on the screen.
     var minimum: CGSize {
         switch self {
         case .request: CGSize(width: 660, height: 580)
@@ -17,7 +17,7 @@ enum ResizableSheet: String, CaseIterable {
         case .simulation: CGSize(width: 610, height: 480)
         case .conditions: CGSize(width: 674, height: 404)
         case .webSocketMessage: CGSize(width: 540, height: 385)
-        case .pausedTraffic: CGSize(width: 575, height: 475)
+        case .pausedTraffic: CGSize(width: 575, height: 540)
         case .graphQL: CGSize(width: 570, height: 440)
         case .comparison: CGSize(width: 620, height: 360)
         case .rewriteComparison: CGSize(width: 640, height: 400)
@@ -51,6 +51,11 @@ enum ResizableSheet: String, CaseIterable {
         }
     }
 
+    func minimum(on screen: CGSize?) -> CGSize {
+        guard let screen else { return minimum }
+        return CGSize(width: min(minimum.width, screen.width), height: min(minimum.height, screen.height))
+    }
+
     /// The size to open at. A remembered size may be larger than the window, but not than the screen.
     func openingSize(over parent: CGSize?, on screen: CGSize?, remembered: CGSize?) -> CGSize {
         var size = remembered ?? preferred
@@ -58,7 +63,8 @@ enum ResizableSheet: String, CaseIterable {
             size = CGSize(width: min(size.width, parent.width - 72), height: min(size.height, parent.height - 64))
         }
         if let screen { size = CGSize(width: min(size.width, screen.width), height: min(size.height, screen.height)) }
-        return CGSize(width: max(size.width, minimum.width), height: max(size.height, minimum.height))
+        let least = minimum(on: screen)
+        return CGSize(width: max(size.width, least.width), height: max(size.height, least.height))
     }
 
     private var defaultsKey: String { "sheetSize." + rawValue }
@@ -90,12 +96,16 @@ struct SheetParent: Equatable {
     @MainActor var size: CGSize? {
         guard let window else { return fallback }
         let size = window.contentLayoutRect.size
-        guard let screen = window.screen?.visibleFrame.size else { return size }
+        guard let screen else { return size }
         return CGSize(width: min(size.width, screen.width), height: min(size.height, screen.height))
     }
 
+    @MainActor private var screen: CGSize? { window?.screen?.visibleFrame.size }
+
+    @MainActor func minimumSize(for sheet: ResizableSheet) -> CGSize { sheet.minimum(on: screen) }
+
     @MainActor func openingSize(for sheet: ResizableSheet) -> CGSize {
-        sheet.openingSize(over: size, on: window?.screen?.visibleFrame.size,
+        sheet.openingSize(over: size, on: screen,
                           remembered: defaults.flatMap(sheet.rememberedSize))
     }
 
@@ -125,12 +135,13 @@ private struct ResizableSheetFrame: ViewModifier {
 
     func body(content: Content) -> some View {
         let size = opened ?? parent.openingSize(for: sheet)
+        let least = parent.minimumSize(for: sheet)
         let fitted = fittedWidth != nil
         content
-            .frame(minWidth: fittedWidth ?? sheet.minimum.width,
+            .frame(minWidth: fittedWidth ?? least.width,
                    idealWidth: fittedWidth ?? size.width,
                    maxWidth: fittedWidth ?? .infinity,
-                   minHeight: fitted ? nil : sheet.minimum.height,
+                   minHeight: fitted ? nil : least.height,
                    idealHeight: fitted ? nil : size.height,
                    maxHeight: fitted ? nil : .infinity)
             .presentationSizing(.fitted)
