@@ -76,7 +76,7 @@ extension CaptureSession {
         }
         if file.storedBytes > 0 {
             // A close or Stop can queue an inventory whose byte counts the import needs.
-            try await waitForFileWork(Task { try await store.waitForCaptureInventories() })
+            try await waitForFileWork(Task { try await store.retirements.waitForCaptureInventories() })
             try Task.checkCancellation()
             guard windowGeneration == window, phase == .idle, store.presentationID == presentation else {
                 throw CaptureFileError.changed

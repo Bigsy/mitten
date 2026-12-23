@@ -16,7 +16,7 @@ final class FlowStore {
         didSet {
             if presentationID != oldValue {
                 dismissValueTrace()
-                if sessionID == nil { stoppedContentChangedForCLI() }
+                contentChangedForCLI()
                 connectionTest?.cancel()
                 cliObserver?.revoke()
                 selectedWasExcluded = false
@@ -230,71 +230,13 @@ final class FlowStore {
     #if DEBUG
     @ObservationIgnored var bodyReplacementPreparedForTesting: (() -> Void)?
     #endif
-    enum BodyRetirement {
-        case removing
-        case failed(POSIXError, DispatchTime)
-        case retrying(POSIXError)
-        case unlinked(Set<BodyInode>)
-    }
-
-    struct RetiringBody {
-        let spool: BodySpool
-        var bytes: Int
-        let evicted: Bool
-        var exportBytes = 0
-        var state = BodyRetirement.removing
-    }
-
-    @ObservationIgnored var retiringBodies: [BodyFileName: RetiringBody] = [:]
-    @ObservationIgnored private var retiringBytes = 0
-    @ObservationIgnored private var retiringExportBytes = 0
-    @ObservationIgnored var overlap: BodyFileName?
-    @ObservationIgnored private var detachedCaptureSpools: [String: BodySpool] = [:]
+    @ObservationIgnored let retirements = BodyRetirements()
     #if DEBUG
     @ObservationIgnored private var busyPreviewWriters: Set<String> = []
     #endif
-    private struct SpoolInventory {
-        enum Kind {
-            case unreferenced(keeping: Set<String>)
-            case discard
-        }
-
-        let id = UUID()
-        let spool: BodySpool
-        let kind: Kind
-        let capture: Bool
-        var failure: (error: POSIXError, failedAt: DispatchTime)?
-    }
-
-    @ObservationIgnored private var inventories: [UUID: SpoolInventory] = [:]
-    var checkingCaptureFiles: Bool { !detachedCaptureSpools.isEmpty || inventories.values.contains(where: \.capture) }
-    @ObservationIgnored private var failedDirectories: [String: (spool: BodySpool, error: POSIXError, failedAt: DispatchTime)] = [:]
-    @ObservationIgnored private var retryScheduled = false
-    @ObservationIgnored private var outgoingRecheckScheduled = false
     @ObservationIgnored var deadlineTimer: DispatchSourceTimer?
 
-    struct OutgoingReplayBody {
-        let bytes: Int
-        let body: Data?
-        let reader: BodyReader?
-        let coding: String?
-        let deadline: DispatchTime
-    }
-
-    struct ReplayJob {
-        var task: URLSessionTask?
-        var writer: Task<Void, Never>?
-        var requestBudget = 0
-        var responseBudget: Int
-        var outgoing: OutgoingReplayBody?
-        var cancelled = false
-
-        var budget: Int { requestBudget + responseBudget }
-    }
-
     @ObservationIgnored var replayJobs: [String: ReplayJob] = [:]
-    var reservedReplayBytes: Int { replayJobs.values.reduce(retiringBytes - replacementOverlapBytes) { $0 + $1.budget } }
-    var replacementOverlapBytes: Int { overlap.flatMap { retiringBodies[$0]?.bytes } ?? 0 }
     private(set) var completeBodies = CompleteBodies.none
     /// Bytes on disk for retained, unreleased complete bodies.
     @ObservationIgnored private(set) var storedBytes = 0
@@ -399,7 +341,7 @@ final class FlowStore {
     func beginNoteEditing(_ target: NoteTarget) -> Bool {
         guard editingNote == nil, canApplyNote(to: target) else { return false }
         editingNote = target
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
         return true
     }
 
@@ -416,7 +358,7 @@ final class FlowStore {
         updateRow(for: flow)
         refreshRows()
         refreshSelection()
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
     }
 
     var canReplaceForCLI: Bool {
@@ -429,9 +371,29 @@ final class FlowStore {
         }
     }
 
-    private func stoppedContentChangedForCLI() {
+    /// Every change to stopped content goes through here, so a CLI replacement prepared against it goes stale.
+    private func contentChangedForCLI() {
+        guard sessionID == nil else { return }
         cliContentRevision = UUID()
         cliObserver?.stoppedContentChanged()
+    }
+
+    /// The part of a retained flow that changed, which decides whether a content search must check it again.
+    private enum FlowChange { case message, preview, storedBody, releasedBody }
+
+    /// Tells everything that caches or watches a flow that it changed.
+    private func flowChanged(_ id: String, _ change: FlowChange) {
+        valueTrace?.invalidate(id)
+        columnValues.invalidate(id)
+        contentChangedForCLI()
+        let affectsSearch = switch change {
+        case .message: query.hasContent
+        case .preview: query.searchesBodies
+        // A stored record may supply a missing Content-Type without changing the byte count.
+        case .storedBody: query.contentFilter != nil || query.searchesFullBodies
+        case .releasedBody: query.searchesFullBodies
+        }
+        if affectsSearch { invalidateContentMatch(id) }
     }
 
     /// "40 requests", or "12 of 40 shown" while a scope or filter hides some.
@@ -479,6 +441,11 @@ final class FlowStore {
         self.replacementOverlapLimit = min(replacementOverlapLimit, BodySpoolPolicy.current.replacementOverlapLimit)
         self.outgoingWait = outgoingWait
         localBodySpoolRoot = replaySpoolRoot
+        retirements.exportsGrew = { [weak self] in
+            self?.enforceStoredLimit()
+            self?.refreshSelection()
+        }
+        retirements.released = { [weak self] in self?.startOutgoingWriters() }
     }
 
     func refreshSelection() {
@@ -605,7 +572,7 @@ final class FlowStore {
 
     func reset() {
         dismissValueTrace()
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
         resetResponseBaseline()
         editingNote = nil
         replayGeneration = UUID()
@@ -614,7 +581,7 @@ final class FlowStore {
         deadlineTimer = nil
         if let replayBodies {
             retireRetainedBodies(in: replayBodies)
-            discardSpool(replayBodies)
+            retirements.discard(replayBodies)
         }
         detachBodies(waitingForEngine: false)
         replayBodies = nil
@@ -670,12 +637,10 @@ final class FlowStore {
     /// Quit: delete the presentation's complete bodies before the process exits.
     func discardBodiesNow() {
         dismissValueTrace()
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        contentChangedForCLI()
         replayGeneration = UUID()
         cancelReplays()
-        let spools = [replayBodies, bodies].compactMap { $0 } + detachedCaptureSpools.values
-            + settledCaptureSpools.values.map(\.spool)
-            + inventories.values.map(\.spool) + failedDirectories.values.map(\.spool) + retiringBodies.values.map(\.spool)
+        let spools = [replayBodies, bodies].compactMap { $0 } + settledCaptureSpools.values.map(\.spool) + retirements.spools
         replayBodies = nil
         bodies = nil
         settledCaptureSpools.removeAll()
@@ -695,15 +660,13 @@ final class FlowStore {
         if let presentationID, busyPreviewWriters.contains(presentationID) { writerOwnsSpool = true }
         #endif
         if writerOwnsSpool, let presentationID {
-            detachedCaptureSpools[presentationID] = bodies
+            retirements.detach(bodies, session: presentationID)
         } else {
-            discardSpool(bodies, capture: true)
+            retirements.discard(bodies, capture: true)
         }
     }
 
-    func discardDetachedBodies(_ session: String) {
-        if let spool = detachedCaptureSpools.removeValue(forKey: session) { discardSpool(spool, capture: true) }
-    }
+    func discardDetachedBodies(_ session: String) { retirements.discardDetached(session) }
 
     #if DEBUG
     func beginBusyPreviewWrites(_ id: String) {
@@ -727,7 +690,7 @@ final class FlowStore {
                 kept.insert("\(flow.id).\(side)")
             }
         }
-        inventorySpool(SpoolInventory(spool: bodies, kind: .unreferenced(keeping: kept), capture: true))
+        retirements.removeUnreferenced(in: bodies, keeping: kept)
     }
 
     func restore(_ file: CaptureFile, name: String) throws {
@@ -787,27 +750,18 @@ final class FlowStore {
         selectedID = file.selectedID
     }
 
-    func waitForCaptureInventories() async throws {
-        let pending = inventories.values.filter { $0.capture && $0.failure == nil }
-        let spools = Dictionary(grouping: pending, by: { $0.spool.id }).values.compactMap { $0.first?.spool }
-        for spool in spools {
-            try Task.checkCancellation()
-            try await spool.waitForPendingCleanup()
-        }
-    }
-
     private func prepareBodyReplacement(stagedBytes: Int) throws {
         guard stagedBytes > 0 else { return }
         // The old presentation and the independently bounded staging spool already coexist.
         // Reset schedules retirement of the old bodies. Existing unrelated charges and
         // pins that survive unlink must fit alongside the incoming bodies.
         var available = storedLimit - reservedReplayBytes - replacementOverlapBytes
-        guard !checkingCaptureFiles, stagedBytes <= available else { throw CaptureFileError.bodyBudget }
+        guard !retirements.checkingCaptureFiles, stagedBytes <= available else { throw CaptureFileError.bodyBudget }
         let current = [bodies, replayBodies].compactMap { $0 } + settledCaptureSpools.values.map(\.spool)
         let spools = Dictionary(grouping: current, by: \.id).values.compactMap(\.first)
         for spool in spools {
             for (name, bytes) in spool.prepareForReplacement() {
-                let tracked = retiringBodies[BodyFileName(spoolID: spool.id, name: name)]?.bytes ?? 0
+                let tracked = retirements.files[BodyFileName(spoolID: spool.id, name: name)]?.bytes ?? 0
                 available -= max(0, bytes - tracked)
             }
         }
@@ -823,10 +777,10 @@ final class FlowStore {
 
     func apply(_ frames: [EventFrame], from id: String, allowsRuleDecisions: Bool = true) {
         guard sessionID == id else {
-            if let spool = detachedCaptureSpools[id] {
+            if let spool = retirements.detachedSpool(id) {
                 for case .event(let event) in frames where event.sessionID == id && event.type == .stored {
                     for record in event.bodies ?? [] where record.bytes > 0 {
-                        trackRetirement(record.name, bytes: record.diskBytes, in: spool)
+                        retirements.charge(record.name, bytes: record.diskBytes, in: spool)
                     }
                 }
             }
@@ -903,7 +857,7 @@ final class FlowStore {
                             if completeBodies == .kept {
                                 if storeCapture(record, in: bodies) { rowsChanged = true }
                             }
-                            else if record.bytes > 0 { retireFile(record.name, bytes: record.diskBytes, in: bodies) }
+                            else if record.bytes > 0 { retirements.retire(record.name, bytes: record.diskBytes, in: bodies) }
                         }
                     } else {
                         malformed += 1
@@ -1156,13 +1110,13 @@ final class FlowStore {
                 settled.count += 1
             }
         }
-        if let settled, settled.count == 0 { discardSpool(settled.spool, capture: true) }
+        if let settled, settled.count == 0 { retirements.discard(settled.spool, capture: true) }
     }
 
     private func releaseSettledSpool(for id: String) {
         guard let settled = settledCaptureSpools.removeValue(forKey: id) else { return }
         settled.count -= 1
-        if settled.count == 0 { discardSpool(settled.spool, capture: true) }
+        if settled.count == 0 { retirements.discard(settled.spool, capture: true) }
     }
 
     func selectOriginal(_ id: String) {
@@ -1271,18 +1225,13 @@ final class FlowStore {
             }
         }
         flows[id] = flow
-        if previous != nil {
-            valueTrace?.invalidate(id)
-            columnValues.invalidate(id)
-        }
         metadataFilterMembership.removeValue(forKey: id)
         // Membership can change without the row changing, so every upsert counts as a touch.
         rowChanges.touched.append(id)
         if previous == nil, flow.replayOf != nil { replayCount += 1 }
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        flowChanged(id, .message)
         connectionTest?.observation?.observe(flow, event: event, inserted: previous == nil)
         cliObserver?.observe(flow, event: event, inserted: previous == nil)
-        if query.hasContent { invalidateContentMatch(id) }
         if orderChanged || TrafficRow.needsRefresh(from: previous, to: flow) {
             updateRow(for: flow)
             return (true, headersAccepted)
@@ -1339,10 +1288,7 @@ final class FlowStore {
         let response = take(event.response, into: &flow.response, open: flow.status == nil && flow.response.body == nil)
         guard request || response else { return }
         flows[id] = flow
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.searchesBodies { invalidateContentMatch(id) }
+        flowChanged(id, .preview)
         enforceStreamPreviewLimit()
     }
 
@@ -1363,10 +1309,7 @@ final class FlowStore {
         flow.request.streamPreview = nil
         flow.response.streamPreview = nil
         flows[id] = flow
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.searchesBodies { invalidateContentMatch(id) }
+        flowChanged(id, .preview)
     }
 
     private func size(_ flow: TrafficFlow) -> Int {
@@ -1379,12 +1322,12 @@ final class FlowStore {
     private func storeCapture(_ record: StoredRecord, in spool: BodySpool) -> Bool {
         let file = BodyFileName(spoolID: spool.id, name: record.name)
         let current = flows[record.flowID].flatMap { $0.message(record.side).stored }
-        if flows[record.flowID] == nil || current?.released == true || retiringBodies[file] != nil {
-            if record.bytes > 0 { retireFile(record.name, bytes: record.diskBytes, in: spool) }
+        if flows[record.flowID] == nil || current?.released == true || retirements.files[file] != nil {
+            if record.bytes > 0 { retirements.retire(record.name, bytes: record.diskBytes, in: spool) }
             return false
         }
         if let previous = current, previous.onDisk, record.bytes == 0 {
-            retireFile(record.name, bytes: previous.diskBytes, in: spool)
+            retirements.retire(record.name, bytes: previous.diskBytes, in: spool)
         }
         return store(record)
     }
@@ -1401,11 +1344,7 @@ final class FlowStore {
         if storedSize(flow) > 0 { storedIDs.insert(record.flowID) }
         else { storedIDs.remove(record.flowID) }
         flows[record.flowID] = flow
-        valueTrace?.invalidate(record.flowID)
-        columnValues.invalidate(record.flowID)
-        // A stored record may supply a missing Content-Type without changing the byte count.
-        if query.contentFilter != nil || query.searchesFullBodies { invalidateContentMatch(record.flowID) }
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        flowChanged(record.flowID, .storedBody)
         guard previousBytes != TrafficRow.bodyBytes(flow[keyPath: side]) else { return false }
         updateRow(for: flow)
         return true
@@ -1417,7 +1356,7 @@ final class FlowStore {
         guard let bodies, completeBodies == .kept else { return }
         clearCaptureBodies(in: bodies)
         completeBodies = .unavailable
-        discardSpool(bodies, capture: true)
+        retirements.discard(bodies, capture: true)
     }
 
     private func clearCaptureBodies(in spool: BodySpool) {
@@ -1429,10 +1368,7 @@ final class FlowStore {
             flow.request.stored = nil
             flow.response.stored = nil
             flows[id] = flow
-            valueTrace?.invalidate(id)
-            columnValues.invalidate(id)
-            if query.contentFilter != nil || query.searchesFullBodies { invalidateContentMatch(id) }
-            if sessionID == nil { stoppedContentChangedForCLI() }
+            flowChanged(id, .storedBody)
         }
     }
 
@@ -1441,173 +1377,9 @@ final class FlowStore {
             guard let flow = flows[id], bodySpool(for: flow) === spool else { continue }
             for (side, path) in Self.sides {
                 guard let body = flow[keyPath: path].stored, body.onDisk else { continue }
-                trackRetirement(BodySpool.bodyName(flowID: id, side: side), bytes: body.diskBytes, in: spool)
+                retirements.charge(BodySpool.bodyName(flowID: id, side: side), bytes: body.diskBytes, in: spool)
             }
         }
-    }
-
-    @discardableResult
-    private func trackRetirement(_ name: String, bytes: Int, in spool: BodySpool, evicted: Bool = false) -> Bool {
-        let file = BodyFileName(spoolID: spool.id, name: name)
-        if let previous = retiringBodies[file] {
-            if bytes > previous.bytes {
-                retiringBodies[file]?.bytes = bytes
-                retiringBytes += bytes - previous.bytes
-            }
-            return false
-        }
-        retiringBodies[file] = RetiringBody(spool: spool, bytes: bytes, evicted: evicted)
-        retiringBytes += bytes
-        return true
-    }
-
-    func retireFile(_ name: String, bytes: Int, in spool: BodySpool, evicted: Bool = false) {
-        if trackRetirement(name, bytes: bytes, in: spool, evicted: evicted) {
-            spool.delete([name], report: removalReport(spool))
-        }
-    }
-
-    private func removalReport(_ spool: BodySpool, discover: Bool = false) -> BodySpool.NameReport {
-        { [weak self, weak spool] name, outcome in
-            guard let self, let spool else { return }
-            let file = BodyFileName(spoolID: spool.id, name: name)
-            if discover, self.retiringBodies[file] == nil {
-                switch outcome {
-                case .failed(_, let bytes, _):
-                    self.trackRetirement(name, bytes: bytes, in: spool)
-                case .gone(let pins) where !pins.inodes.isEmpty:
-                    self.trackRetirement(name, bytes: pins.inodes.values.reduce(0, +), in: spool)
-                case .gone:
-                    break
-                }
-            }
-            self.settleRemoval(file, outcome: outcome)
-        }
-    }
-
-    private func settleRemoval(_ file: BodyFileName, outcome: BodySpool.NameRemoval) {
-        guard let body = retiringBodies[file] else { return }
-        let exportBytes: Int
-        switch outcome {
-        case .failed(let error, _, let pins):
-            exportBytes = pins.exportBytes
-            retiringBodies[file]?.state = .failed(error, .now())
-            scheduleCleanupRetry()
-        case .gone(let pins):
-            exportBytes = pins.exportBytes
-            if pins.inodes.isEmpty {
-                retiringBodies.removeValue(forKey: file)
-                retiringBytes -= body.bytes
-                if overlap == file { overlap = nil }
-            } else {
-                retiringBodies[file]?.state = .unlinked(Set(pins.inodes.keys))
-            }
-        }
-        retiringBodies[file]?.exportBytes = exportBytes
-        retiringExportBytes += exportBytes - body.exportBytes
-        if exportBytes > body.exportBytes {
-            enforceStoredLimit()
-            refreshSelection()
-        }
-        scheduleOutgoingRecheck()
-    }
-
-    private func scheduleOutgoingRecheck() {
-        // A retired directory can report many names at once. Recheck after applying their outcomes.
-        guard !outgoingRecheckScheduled else { return }
-        outgoingRecheckScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            outgoingRecheckScheduled = false
-            startOutgoingWriters()
-        }
-    }
-
-    private func discardSpool(_ spool: BodySpool, capture: Bool = false) {
-        inventorySpool(SpoolInventory(spool: spool, kind: .discard, capture: capture))
-    }
-
-    private func inventorySpool(_ inventory: SpoolInventory) {
-        let spool = inventory.spool
-        let id = inventory.id
-        inventories[id] = inventory
-        inventories[id]?.failure = nil
-        let report = removalReport(spool, discover: inventory.capture)
-        switch inventory.kind {
-        case .unreferenced(let kept):
-            spool.removeUnreferenced(keeping: kept, report: report) { [weak self] result in
-                self?.settleInventory(id, result: result)
-            }
-        case .discard:
-            let names = Set(retiringBodies.keys.filter { $0.spoolID == spool.id }.map(\.name))
-            spool.discard(known: names, report: report) { [weak self] result in
-                guard let self else { return }
-                switch result {
-                case .inventoryFailed(let error):
-                    self.settleInventory(id, result: .failure(error))
-                case .directory(let removal):
-                    self.settleInventory(id, result: .success(()))
-                    self.settleDirectory(spool, result: removal)
-                }
-            }
-        }
-    }
-
-    private func settleInventory(_ id: UUID, result: Result<Void, POSIXError>) {
-        switch result {
-        case .success:
-            inventories.removeValue(forKey: id)
-            scheduleOutgoingRecheck()
-        case .failure(let error):
-            // Unknown files can still be linked. Keep capture admission paused until we see the names.
-            inventories[id]?.failure = (error, .now())
-            scheduleCleanupRetry()
-        }
-    }
-
-    private func settleDirectory(_ spool: BodySpool, result: Result<Void, POSIXError>) {
-        switch result {
-        case .success:
-            failedDirectories.removeValue(forKey: spool.id)
-        case .failure(let error):
-            failedDirectories[spool.id] = (spool, error, .now())
-            scheduleCleanupRetry()
-        }
-    }
-
-    private func scheduleCleanupRetry() {
-        guard !retryScheduled else { return }
-        retryScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { [weak self] in
-            self?.retryCleanup()
-        }
-    }
-
-    private func retryCleanup() {
-        retryScheduled = false
-        let failed = retiringBodies.compactMap { file, body -> (BodyFileName, DispatchTime)? in
-            guard case .failed(_, let since) = body.state else { return nil }
-            return (file, since)
-        }.sorted { $0.1 < $1.1 }
-        for (file, _) in failed.prefix(64) {
-            guard let body = retiringBodies[file], case .failed(let error, _) = body.state else { continue }
-            retiringBodies[file]?.state = .retrying(error)
-            body.spool.delete([file.name], report: removalReport(body.spool))
-        }
-        let directories = failedDirectories.values.sorted { $0.failedAt < $1.failedAt }.prefix(16)
-        for failure in directories {
-            let spool = failure.spool
-            failedDirectories.removeValue(forKey: spool.id)
-            spool.retryDirectoryRemoval { [weak self] result in
-                self?.settleDirectory(spool, result: result)
-            }
-        }
-        let incomplete = inventories.values.compactMap { inventory -> (SpoolInventory, DispatchTime)? in
-            inventory.failure.map { (inventory, $0.failedAt) }
-        }.sorted { $0.1 < $1.1 }
-        for (inventory, _) in incomplete.prefix(16) { inventorySpool(inventory) }
-        if failed.count > 64 || !failedDirectories.isEmpty || incomplete.count > 16 { scheduleCleanupRetry() }
-        startOutgoingWriters()
     }
 
     private func storedSize(_ flow: TrafficFlow) -> Int {
@@ -1625,21 +1397,18 @@ final class FlowStore {
                 storedBytes -= stored.diskBytes
                 stored.released = true
                 flow[keyPath: path].stored = stored
-                releasedBodies = releasedBodies == Int.max ? Int.max : releasedBodies + 1
+                releasedBodies.countUp()
             }
         }
         flows[id] = flow
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
-        if query.searchesFullBodies { invalidateContentMatch(id) }
-        if sessionID == nil { stoppedContentChangedForCLI() }
+        flowChanged(id, .releasedBody)
     }
 
     private func deleteStoredBodies(of flow: TrafficFlow, evicted: Bool = false) {
         guard let spool = bodySpool(for: flow) else { return }
         for (side, path) in Self.sides {
             guard let body = flow[keyPath: path].stored, body.onDisk else { continue }
-            retireFile(BodySpool.bodyName(flowID: flow.id, side: side), bytes: body.diskBytes, in: spool, evicted: evicted)
+            retirements.retire(BodySpool.bodyName(flowID: flow.id, side: side), bytes: body.diskBytes, in: spool, evicted: evicted)
         }
     }
 
@@ -1648,7 +1417,7 @@ final class FlowStore {
         let activeReservations = replayJobs.values.reduce(0) { $0 + ($1.cancelled ? 0 : $1.budget) }
         // A snapshot shares extents with retained files. After retirement it can keep those
         // extents alive until the export and its readers close, so they still use retention room.
-        let retainedLimit = max(0, storedLimit - activeReservations - retiringExportBytes)
+        let retainedLimit = max(0, storedLimit - activeReservations - retirements.exportBytes)
         guard storedBytes > retainedLimit else { return }
         releaseOldestFirst(where: { storedIDs.contains($0) }, until: { storedBytes <= retainedLimit }, releaseStored)
     }
@@ -1709,7 +1478,7 @@ final class FlowStore {
                 // Evict dependent replays with their root, so retained links always resolve.
                 for removedID in [id] + (replays[id] ?? []) where removed.insert(removedID).inserted {
                     if removeFlow(removedID, evicted: true) {
-                        evicted = evicted == Int.max ? Int.max : evicted + 1
+                        evicted.countUp()
                     }
                 }
             }
@@ -1723,7 +1492,7 @@ final class FlowStore {
             guard id != selectedID, id != selectedRoot else { continue }
             positions.append(index)
             if removeFlow(id, evicted: true) {
-                evicted = evicted == Int.max ? Int.max : evicted + 1
+                evicted.countUp()
             }
         }
         guard let first = positions.first, let last = positions.last else { return }
@@ -1748,16 +1517,11 @@ final class FlowStore {
         metadataFilterMembership.removeValue(forKey: id)
         rowChanges.removed.append(id)
         guard let removed = flows.removeValue(forKey: id) else { return false }
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
+        flowChanged(id, .message)
+        contentMatches.remove(id)
         if removed.replayOf != nil { replayCount -= 1 }
         if evicted, sessionID != nil, removed.tunnel == nil, !removed.isLocallySent {
             ruleEvictions.insert(id)
-        }
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.hasContent {
-            invalidateContentMatch(id)
-            contentMatches.remove(id)
         }
         adjustScope(removed.appScope, by: -1)
         adjustScope(removed.domainScope, by: -1)
@@ -1780,8 +1544,6 @@ final class FlowStore {
 
     private func releasePreviews(_ id: String) {
         guard previewIDs.remove(id) != nil, var flow = flows[id], size(flow) > 0 else { return }
-        valueTrace?.invalidate(id)
-        columnValues.invalidate(id)
         previewBytes -= flow.rewriteEvidence?.size ?? 0
         flow.rewriteEvidence = nil
         for side in [\TrafficFlow.request, \TrafficFlow.response] {
@@ -1790,11 +1552,17 @@ final class FlowStore {
                 body.kind = .released
                 body.text = nil
                 flow[keyPath: side].body = body
-                released = released == Int.max ? Int.max : released + 1
+                released.countUp()
             }
         }
         flows[id] = flow
-        if sessionID == nil { stoppedContentChangedForCLI() }
-        if query.searchesBodies { invalidateContentMatch(id) }
+        flowChanged(id, .preview)
+    }
+}
+
+private extension Int {
+    /// Adds one, stopping at the largest count.
+    mutating func countUp() {
+        if self < .max { self += 1 }
     }
 }

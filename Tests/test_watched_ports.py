@@ -9,10 +9,10 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .bridge_test_support import ROOT, load_bridge, record_sends
+    from .bridge_test_support import ROOT, load_bridge, record_sends, with_state
 else:
     with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
-        from bridge_test_support import ROOT, load_bridge, record_sends
+        from bridge_test_support import ROOT, load_bridge, record_sends, with_state
 
 bridge, module = load_bridge("mitten_events_watched")
 VECTORS = json.loads((ROOT / "Tests/Vectors/watched-ports-policy.json").read_text())["cases"]
@@ -141,7 +141,7 @@ class WatchedPortTests(unittest.IsolatedAsyncioTestCase):
         self.addon.release = lambda ident, reason, abort=False: released.append((ident, reason, abort))
         rule = SimpleNamespace(app=None)
         for ident, client in (("watched", self.connect("a")), ("remote", self.connect("b", host="192.0.2.1", port=80))):
-            flow = SimpleNamespace(id=ident, client_conn=client, metadata={"mitten_breakpoint": (rule, None)})
+            flow = with_state(bridge, SimpleNamespace(id=ident, client_conn=client), breakpoint=(rule, None))
             self.addon.paused[ident] = SimpleNamespace(flow=flow, timer=SimpleNamespace(cancel=lambda: None))
         self.addon.cancel_revoked_breakpoints(policy((3000, 4000)))
         self.assertEqual(released, [])

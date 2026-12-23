@@ -62,10 +62,6 @@ def mode_name(client):
     return getattr(getattr(client, "proxy_mode", None), "type_name", None)
 
 
-def flow_metadata(flow):
-    return getattr(flow, "metadata", None) or {}
-
-
 def proxy_handler(client_id):
     """The pinned proxy server's handler for a client connection, or None once it has gone."""
     proxy = ctx.master.addons.get("proxyserver")

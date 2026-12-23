@@ -133,7 +133,7 @@ class SimulationTests(unittest.TestCase):
             with self.subTest(action=competing["action"], streamed=flow.request.stream, form=flow.request.first_line_format):
                 self.install(simulation, competing)
                 self.addon.requestheaders(flow)
-                self.assertIs(flow.metadata.get("mitten_simulation_winner", False), expected)
+                self.assertIs(bridge.flow_state(flow).simulation_winner, expected)
         self.assertEqual([rule for _, rule in made_maps], [mapping["id"]])
 
     def test_executable_priority_and_positive_eligibility_for_an_unmatched_exchange(self):
@@ -178,11 +178,11 @@ class SimulationTests(unittest.TestCase):
         emitted = len(self.events)
         transport.outcome("simulated")
         self.assertEqual(len(self.events), emitted)
-        self.assertNotIn("mitten_early_response_rule", flow.metadata)
+        self.assertIsNone(bridge.flow_state(flow).early_response_rule)
         flow.request.stream, flow.request.raw_content = False, b""
         self.addon.request_body = lambda flow: {"body": None}
         self.addon.request(flow)
-        self.assertNotIn("mitten_breakpoint", flow.metadata)
+        self.assertIsNone(bridge.flow_state(flow).breakpoint)
 
     def test_pausing_or_disabling_aborts_a_pending_failure_and_cap_stays_charged(self):
         timeout = self.rule({"mode": "timeout", "timeoutMs": 30_000})
@@ -285,9 +285,9 @@ class SimulationTests(unittest.TestCase):
                         self.assert_attempt(recovered, config, 2, "passedThrough")
                         self.assertEqual(self.events[-1][1]["simulationAttempt"], 2)
                         self.addon.request(recovered)
-                        self.assertNotIn("mitten_breakpoint", recovered.metadata)
-                        self.assertNotIn("mitten_early_response_rule", recovered.metadata)
-                        self.assertNotIn("mitten_response_rewrite", recovered.metadata)
+                        self.assertIsNone(bridge.flow_state(recovered).breakpoint)
+                        self.assertIsNone(bridge.flow_state(recovered).early_response_rule)
+                        self.assertIsNone(bridge.flow_state(recovered).response_rewrite)
                         self.assertIsNone(recovered.response)
                         self.assertFalse(recovered.request.headers.get("x-parcel-rule"))
                         recovered.response = SimpleNamespace(status_code=200, reason="OK", stream=False, trailers=None,
@@ -301,7 +301,7 @@ class SimulationTests(unittest.TestCase):
                         self.assertEqual(fields["ruleDecision"]["outcome"], "passedThrough")
                         self.assertEqual(fields["simulationEvidence"], config)
                         self.assertNotIn("x-parcel-rule", recovered.response.headers)
-                        self.assertNotIn("mitten_breakpoint", recovered.metadata)
+                        self.assertIsNone(bridge.flow_state(recovered).breakpoint)
                         self.addon.send_error(recovered, 4, "Origin failed")
                         kind, fields = self.events[-1]
                         self.assertEqual(kind, "error")

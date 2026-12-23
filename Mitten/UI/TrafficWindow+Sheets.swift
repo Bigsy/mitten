@@ -114,4 +114,81 @@ extension TrafficWindow {
             return true
         }
     }
+
+    @ViewBuilder func windowSheet(_ sheet: WindowSheet) -> some View {
+        switch sheet {
+        case .cliAccess(let request):
+            CLIAccessSheet(capture: capture, request: request, canApproveControl: { cliControlWindowAvailable },
+                           canOpenOffer: {
+                               backgroundSheetJobsIdle && noteDraft == nil && !filePanelVisible && !capture.fileBusy &&
+                                   NSApp.modalWindow == nil && launch.inspectorWindow?.attachedSheet?.attachedSheet == nil
+                           })
+        case .customColumn(let original):
+            CustomColumnSheet(column: original) { replacement in
+                var columns = headerPreference.columns
+                if let original {
+                    guard let index = columns.firstIndex(of: original) else { return }
+                    if let replacement { columns[index] = replacement }
+                    else { columns.remove(at: index) }
+                } else if let replacement {
+                    columns.append(replacement)
+                }
+                headerPreference.setColumns(columns)
+            }
+        case .replay(let draft):
+            ReplayEditor(draft: draft, send: {
+                guard !offlineOnly, launch.parcelSampleRequest == nil else { throw CaptureFileError.changed }
+                return try await store.sendEditedRequest($0)
+            })
+        case .mock(let draft): MockEditor(draft: draft, capture: capture, isNew: true)
+        case .mapRemote(let draft): MapRemoteEditor(draft: draft, capture: capture)
+        case .rewriteRule(let draft): RewriteRuleEditor(draft: draft, capture: capture, previewOnly: options.preview)
+        case .simulationRule(let draft):
+            NetworkSimulationEditor(draft: draft, capture: capture, previewOnly: options.preview)
+        case .watchPorts:
+            #if DEBUG
+            WatchPortsSheet(capture: capture, fixture: options.preview ? PreviewFixture.listeningPorts : nil)
+            #else
+            WatchPortsSheet(capture: capture)
+            #endif
+        case .rules:
+            let parentSize = launch.inspectorWindow?.contentLayoutRect.size ?? options.size
+            #if DEBUG
+            SavedRuleList(capture: capture, parentSize: parentSize, fixture: savedRulesPreview)
+            #else
+            SavedRuleList(capture: capture, parentSize: parentSize)
+            #endif
+        case .breakpointRule(let rule): BreakpointRuleEditor(rule: rule, capture: capture)
+        case .project(.setup(let window, let instance)):
+            LocalProjectSetupSheet { request in
+                sheets.current?.project?.id == instance.uuidString && launch.acceptsProjectSetup(in: window, capture: capture)
+                    && capture.startLocalProject(request)
+            }
+        case .project(.details(let details)):
+            LocalProjectDetailsSheet(details: details, active: capture.localProjectDetails?.id == details.id)
+        case .redactedReport(let session):
+            RedactedReportSheet(session: session, parentSize: comparisonParentSize,
+                                save: session.isPreview ? { saveRedactedReport(session) } : nil)
+        case .certificate: EmptyView()
+        }
+    }
+
+    @ViewBuilder func certificateSheet(_ sheet: CertificateSheet) -> some View {
+        switch sheet {
+        case .setup: CertificateSetup(capture: capture, publicOnly: false)
+        case .publicOnly: CertificateSetup(capture: capture, publicOnly: true)
+        case .javaTrust: JavaTrustSheet(engine: capture.executable, preview: options.preview)
+        case .scope(let scope): CertificateSetup(capture: capture, publicOnly: false, scope: scope)
+        case .picked(let scope, let grant):
+            CertificateSetup(capture: capture, publicOnly: false, scope: scope, pickedGrant: grant)
+        case .guided(let id, let candidate):
+            let admission = guidedCertificateAdmission(id: id, session: candidate.session, candidate: candidate)
+            CertificateSetup(capture: capture, publicOnly: false, guided: candidate, guideAdmission: admission)
+        case .guidedPicker(let id, let session):
+            CertificateSetup(capture: capture, publicOnly: false,
+                             guideAdmission: guidedCertificateAdmission(id: id, session: session))
+        case .inspection(let inspection):
+            CertificateSetup(capture: capture, publicOnly: false, inspection: inspection)
+        }
+    }
 }

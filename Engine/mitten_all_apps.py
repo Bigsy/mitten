@@ -1,27 +1,26 @@
 """All Apps capture (AllAppsBridge).
 
 The capture policy and the extension's routing, the connections it admits, and the hooks that apply
-saved rules (mitten_rule_hooks) and keep tunnel rows (mitten_tunnels).
+saved rules (mitten_rule_hooks), keep tunnel rows (mitten_tunnels) and admit proxy listener clients
+(mitten_listener).
 """
 import asyncio
-import base64
 import copy
 import errno
-import hmac
 import importlib.metadata
-import ipaddress
 import json
 import os
-import re
 import socket
 import stat
 
-from mitmproxy import ctx, http
+from mitmproxy import ctx
 
-from mitten_common import (AUTHORITY, COMMAND_LIMIT, SHA256_HEX, CommandError, authority_key, client_transport, dial_status,
-                           flow_metadata, format_address, loopback_address, mode_name, peer_uid, request_authorities,
-                           running_code_hash, safe_text, strip_map_headers, system_process, valid_path, patch_once)
+from mitten_common import (AUTHORITY, COMMAND_LIMIT, CommandError, authority_key, client_transport, dial_status,
+                           format_address, loopback_address, mode_name, patch_once, peer_uid, request_authorities,
+                           running_code_hash, safe_text, strip_map_headers, system_process, valid_path)
 from mitten_bodies import body
+from mitten_flow_state import flow_state
+from mitten_listener import ListenerHooks
 from mitten_policy import Classifier, Policy, PolicyError, routing_actions
 from mitten_spool import body_settings, open_private
 from mitten_bridge import PROVIDER_LIMIT, Bridge, ClientState, FinalTLSChecks
@@ -29,16 +28,11 @@ from mitten_rule_hooks import MAP_SAME_SOCKET_ERROR, RuleHooks
 from mitten_tunnels import TunnelRows
 from mitten_websocket import WebSocketHooks, install_websocket_relay
 
-# A paused flow resumes unchanged after this many seconds.
-PAUSE_TIMEOUT = 300.0
 MAP_RESPONSE_HEADERS = {b"set-cookie", b"set-cookie2", b"strict-transport-security", b"alt-svc",
                         b"clear-site-data", b"nel", b"report-to", b"reporting-endpoints"}
-OPEN_LISTENER = object()
-CLIENT_RUN_HEADER = "X-Mitten-Client-Run"
-CLIENT_RUN_MARKER = re.compile(r"[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}")
 
 
-class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
+class AllAppsBridge(ListenerHooks, RuleHooks, TunnelRows, WebSocketHooks, Bridge):
     """All Apps capture: the capture policy and the extension's routing, the classifier and tunnel rows, and
     saved rules (Map Local, Map Remote and breakpoints)."""
 
@@ -49,27 +43,12 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         self.rules_path = None
         self.rules_socket = None
         self.final_tls_checks = FinalTLSChecks(self)
-        self.saved_rules = ()
-        self.rule_generation = 0
-        self.saved_rule_bindings = {}
-        self.mock_body_input = None
-        self.rule_candidate = None
-        self.mock_replies = {}
-        self.mock_reply_bytes = 0
-        self.mock_delays = {}
-        self.simulations = {}
-        self.simulation_attempts = {}
         self.changed_development_apps = {}
-        self.paused = {}
-        self.pause_timeout = PAUSE_TIMEOUT
-        self.reset_timer = None
         # Capture everything: the current policy revision.
         self.policy = None
         self.classifier = Classifier(self)
         # Per client connection, by client ID: origin, destination, classification, reports.
         self.clients = {}
-        # Counted TCP flows shown as tunnel rows, by flow ID.
-        self.tunnels = {}
         # Intercepted connections and the grant each was intercepted under, by client ID.
         self.intercepted = {}
         # Waiters for the extension's acknowledgements: a revision number, or "quiesce".
@@ -86,67 +65,7 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         self.abort_holds = False
         # The single-name certificates of domain-only interceptions, by domain key.
         self.single_name = {}
-        self.listener_port = None
-        self.listener_credentials = None
-        self.listener_only = False
-        self.listener_clients = {}
-        self.listener_specs = set()
-        self.listener_generation = 0
-        self.listener_task = None
-        self.listener_parse_restore = None
-
-    @staticmethod
-    def listener_spec(port):
-        return f"regular@127.0.0.1:{port}"
-
-    @staticmethod
-    def valid_listener_port(port):
-        return type(port) is int and 1024 <= port <= 65535
-
-    def is_listener(self, client):
-        return getattr(getattr(client, "proxy_mode", None), "full_spec", None) in self.listener_specs
-
-    def active_listener(self, client):
-        return (self.listener_port is not None and self.is_listener(client)
-                and client.proxy_mode.full_spec == self.listener_spec(self.listener_port))
-
-    @staticmethod
-    def listener_port_available(port):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            try:
-                probe.bind(("127.0.0.1", port))
-            except OSError as failure:
-                if failure.errno == errno.EADDRINUSE:
-                    return False
-                raise
-        return True
-
-    @staticmethod
-    def read_listener_config(path):
-        try:
-            fd, info = open_private(path, stat.S_IFREG, 0o600, error="Listener configuration is not private")
-            with os.fdopen(fd, "rb") as source:
-                if not 0 < info.st_size <= 4096:
-                    return None
-                config = json.loads(source.read(4097))
-        except (OSError, ValueError, TypeError):
-            return None
-        if (type(config) is not dict or not AllAppsBridge.valid_listener_port(config.get("port"))
-                or not AllAppsBridge.valid_listener_authentication(config)):
-            return None
-        return config
-
-    @staticmethod
-    def valid_listener_authentication(config, base_keys=frozenset({"port"})):
-        if config.keys() == base_keys | {"authentication"}:
-            return config["authentication"] == "none" and type(config["authentication"]) is str
-        return (config.keys() == base_keys | {"password"}
-                and type(config["password"]) is str and SHA256_HEX.fullmatch(config["password"]) is not None)
-
-    @staticmethod
-    def listener_auth(config):
-        return (OPEN_LISTENER if "authentication" in config else
-                AllAppsBridge.listener_credential(config["password"]))
+        self.request_head_restore = None
 
     def load(self, _loader):
         self.load_identity()
@@ -206,10 +125,6 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         self.start_runtime(spool, limits, key)
 
     @staticmethod
-    def listener_credential(password):
-        return base64.b64encode(("mitten:" + password).encode("ascii"))
-
-    @staticmethod
     def read_policy(path):
         """Revision 1 of the policy, from the private file the app wrote for this run, or None."""
         try:
@@ -255,112 +170,13 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             request.mitten_target = (request.data.scheme, request.data.authority, request.data.path)
             return request
 
-        self.listener_parse_restore = patch_once(http1, "read_request_head", parse_with_original_target)
+        self.request_head_restore = patch_once(http1, "read_request_head", parse_with_original_target)
         self.websocket_relay_restore = install_websocket_relay(self.websocket_queues)
 
     def command_handlers(self):
         return {**super().command_handlers(), "setRules": self.set_rules, "resume": self.resume_flow,
                 "abort": self.abort_flow, "setPolicy": self.set_policy, "setListener": self.set_listener,
                 "websocketControl": self.websocket_control}
-
-    def set_listener(self, message):
-        if self.listener_only:
-            raise CommandError("invalidCommand")
-        if self.listener_task is not None and not self.listener_task.done() or self.policy_busy:
-            raise CommandError("busy")
-        keys = {"v", "id", "type", "port"}
-        port = message.get("port")
-        if port is None:
-            if message.keys() != keys:
-                raise CommandError("invalidCommand")
-        elif (not self.valid_listener_port(port)
-              or not self.valid_listener_authentication(message, keys)):
-            raise CommandError("invalidCommand")
-        if self.listener_port is not None and port is not None and port != self.listener_port:
-            raise CommandError("invalidCommand")
-        if port == self.listener_port:
-            # Re-enabling rotates credentials. Existing clients must authenticate again.
-            if port is not None:
-                self.listener_generation += 1
-                self.listener_credentials = self.listener_auth(message)
-                for client_id in tuple(self.listener_clients):
-                    self.close_client(client_id)
-            return False
-        self.listener_task = self.loop.create_task(self.change_listener(message["id"], port,
-            self.listener_auth(message) if port is not None else None))
-        return True
-
-    async def change_listener(self, ident, port, credentials):
-        prior = self.listener_port
-        prior_credentials = self.listener_credentials
-        error = None
-        attempted = False
-        try:
-            from mitmproxy.proxy import mode_specs
-            proxy = ctx.master.addons.get("proxyserver")
-            if proxy is None or self.capture_ending():
-                error = "busy"
-            elif port is not None and not self.listener_port_available(port):
-                error = "addressInUse"
-            else:
-                prior_modes = list(ctx.options.mode)
-                attempted = True
-                if port is not None:
-                    self.listener_specs.add(self.listener_spec(port))
-                self.listener_generation += 1
-                self.listener_port, self.listener_credentials = None, None
-                for client_id in tuple(self.listener_clients):
-                    self.cancel_simulations(client_id, abort=True)
-                modes = [self.mode] + ([self.listener_spec(port)] if port is not None else [])
-                ctx.options.update(mode=modes)
-                updated = await proxy.servers.update([mode_specs.ProxyMode.parse(spec) for spec in modes])
-                if not updated:
-                    bound = self.listener_spec(port) if port is not None else None
-                    conflict = (bound is not None and any(
-                        server.mode.full_spec == bound
-                        and getattr(getattr(server, "last_exception", None), "errno", None) == errno.EADDRINUSE
-                        for server in proxy.servers))
-                    error = "addressInUse" if conflict else "listenerUnavailable"
-                    raise RuntimeError("listener mode update failed")
-                if not self.listener_servers_match(proxy, modes) or list(ctx.options.mode) != modes:
-                    raise RuntimeError("listener mode verification failed")
-                self.listener_port, self.listener_credentials = port, credentials
-                if prior is not None:
-                    for client_id in tuple(self.listener_clients):
-                        self.close_client(client_id)
-        except Exception as failure:
-            if error is None:
-                error = ("addressInUse" if port is not None and isinstance(failure, OSError)
-                         and failure.errno == errno.EADDRINUSE else "listenerUnavailable")
-            if attempted:
-                # Fence every client before awaiting restoration; even a server that remains
-                # bound cannot admit traffic with an unverified listener configuration.
-                self.listener_generation += 1
-                self.listener_port, self.listener_credentials = None, None
-                for client_id in tuple(self.listener_clients):
-                    self.close_client(client_id)
-                try:
-                    ctx.options.update(mode=prior_modes)
-                    restored = await proxy.servers.update(
-                        [mode_specs.ProxyMode.parse(spec) for spec in prior_modes])
-                    if not restored or list(ctx.options.mode) != prior_modes or not self.listener_servers_match(proxy, prior_modes):
-                        raise OSError("listener mode restoration failed")
-                except Exception:
-                    # The native client must observe capture teardown, not a command rejection
-                    # that would claim the old listener is still usable.
-                    self.abort_start("listenerUnavailable", reason="unavailable")
-                    return
-                self.listener_port, self.listener_credentials = prior, prior_credentials
-        finally:
-            self.listener_task = None
-        if not self.capture_ending():
-            self.answer(ident, error)
-
-    @staticmethod
-    def listener_servers_match(proxy, modes):
-        servers = list(proxy.servers)
-        return ({server.mode.full_spec for server in servers} == set(modes)
-                and len(servers) == len(modes) and all(server.is_running for server in servers))
 
     def set_policy(self, message):
         """Install the next policy revision. One at a time: the routing part goes to the extension and the
@@ -493,10 +309,8 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         info = self.clients.get(client.id)
         if info is None or info.hidden:
             return False
-        if self.is_listener(client):
-            state = self.listener_clients.get(client.id)
-            if (state is None or state["generation"] != self.listener_generation or not self.active_listener(client)):
-                return False
+        if self.is_listener(client) and not self.listener_client_current(client):
+            return False
         basis = self.intercepted.get(client.id)
         return self.still_granted(basis, policy) if basis is not None else info.kind != "intercepted"
 
@@ -543,8 +357,8 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
 
     def close_client(self, client_id):
         for flow_id, flow in list(self.followed.items()):
-            if flow.client_conn.id == client_id and "mitten_stream_end" in flow_metadata(flow):
-                flow.metadata["mitten_stream_revoked"] = True
+            if flow.client_conn.id == client_id and flow_state(flow).stream_end is not None:
+                flow_state(flow).stream_revoked = True
                 self.end_stream_window(flow_id)
         self.cancel_simulations(client_id, abort=True)
         self.intercepted.pop(client_id, None)
@@ -868,162 +682,6 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
                 self.release(flow_id, "clientClosed")
         self.forget_closing(client)
 
-    def listener_authentication(self, request):
-        values = request.headers.get_all("proxy-authorization")
-        request.headers.pop("proxy-authorization", None)
-        if self.listener_credentials is OPEN_LISTENER:
-            return True
-        if len(values) != 1 or not values[0].isascii() or self.listener_credentials is None:
-            return False
-        scheme, separator, payload = values[0].partition(" ")
-        return (separator == " " and scheme.lower() == "basic"
-                and hmac.compare_digest(payload.encode("ascii"), self.listener_credentials))
-
-    @staticmethod
-    def listener_authority(authority, scheme):
-        if type(authority) is not str:
-            return None
-        match = AUTHORITY.fullmatch(authority)
-        key = authority_key(authority)
-        if match is None or key is None:
-            return None
-        port = int(match["port"]) if match["port"] is not None else (443 if scheme == "https" else 80)
-        return key, port
-
-    def listener_self_target(self, host, port):
-        if port != self.listener_port:
-            return False
-        if host.rstrip(".").lower() == "localhost":
-            return True
-        try:
-            address = ipaddress.IPv4Address(socket.inet_aton(host))
-        except (OSError, ipaddress.AddressValueError):
-            try:
-                address = ipaddress.ip_address(host.strip("[]"))
-            except ValueError:
-                return False
-        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
-        return address.is_loopback or address.is_unspecified
-
-    def listener_refusal(self, flow, status):
-        flow.metadata["mitten_refused"] = True
-        fields = {"Proxy-Authenticate": 'Basic realm="Mitten Proxy Listener"'} if status == 407 else {}
-        flow.response = http.Response.make(status, b"", fields)
-
-    def listener_admit(self, flow, *, connect=False):
-        request, client = flow.request, flow.client_conn
-        state = self.listener_clients.get(client.id)
-        if (state is None or state["generation"] != self.listener_generation
-                or not self.active_listener(client) or self.capture_ending()):
-            self.listener_refusal(flow, 403)
-            return False
-        markers = []
-        if connect:
-            markers = request.headers.get_all(CLIENT_RUN_HEADER)
-            request.headers.pop(CLIENT_RUN_HEADER, None)
-        credential = self.listener_authentication(request)
-        if state["tunnel"] is None and not credential:
-            self.listener_refusal(flow, 407)
-            return False
-        original = getattr(request, "mitten_target", None)
-        if original is None and request.is_http2 and state["tunnel"] is not None and not connect:
-            # HTTP/2 does not use the HTTP/1 request-head parser. Its :authority is
-            # checked below against the already admitted CONNECT destination.
-            original = (b"", b"", request.data.path)
-        if original is None or len(original) != 3:
-            self.listener_refusal(flow, 403)
-            return False
-        scheme = "https" if connect or state["tunnel"] is not None else "http"
-        raw_scheme, raw_authority, raw_path = original
-        if connect:
-            if raw_scheme or raw_path or not raw_authority:
-                self.listener_refusal(flow, 403)
-                return False
-        elif state["tunnel"] is None:
-            if raw_scheme != b"http" or not raw_authority or not raw_path.startswith(b"/"):
-                self.listener_refusal(flow, 403)
-                return False
-        elif raw_scheme or raw_authority:
-            self.listener_refusal(flow, 403)
-            return False
-        try:
-            raw = raw_authority.decode("ascii") if raw_authority else None
-        except UnicodeError:
-            raw = None
-        target = self.listener_authority(raw, scheme) if raw else state["tunnel"]
-        hosts = request.headers.get_all("host")
-        authorities = request_authorities(request)
-        header_ok = (len(hosts) == 1 if not request.is_http2 else len(hosts) <= 1)
-        header_ok = (header_ok and bool(authorities)
-                     and all(self.listener_authority(value, scheme) == target for value in authorities))
-        if (target is None or (request.host, request.port) != (target[0], target[1])
-                and self.listener_authority(format_address((request.host, request.port)), scheme) != target
-                or not header_ok or state["target"] is not None
-                and state["target"] != (request.host, request.port)
-                or state["tunnel"] is not None and target != state["tunnel"]
-                or self.listener_self_target(request.host, request.port)):
-            self.listener_refusal(flow, 403)
-            return False
-        state["target"] = (request.host, request.port)
-        state["dial_targets"].add(state["target"])
-        self.client_info(client.id).destination = format_address(state["target"])
-        if connect:
-            if state["tunnel"] is None and len(markers) == 1 and CLIENT_RUN_MARKER.fullmatch(markers[0]):
-                # Correlate events only after admission. This marker grants no listener or inspection access.
-                state["client_run_marker"] = markers[0]
-            state["tunnel"] = target
-            state["key"] = target[0]
-        return True
-
-    def http_connect(self, flow):
-        if self.is_listener(flow.client_conn):
-            self.listener_admit(flow, connect=True)
-
-    def http_connect_error(self, flow):
-        if not self.is_listener(flow.client_conn) or flow.metadata.get("mitten_refused"):
-            return
-        info = self.client_info(flow.client_conn.id)
-        self.send("tunnel", flowID=flow.id, state="error", protocol="tcp",
-                  key=info.key, port=flow.request.port, started=flow.request.timestamp_start,
-                  sent=0, received=0, reason=safe_text(str(flow.error or "CONNECT failed"), 512),
-                  **self.connection_fields(flow.client_conn, flow.server_conn))
-
-    async def server_connect(self, data):
-        if not self.is_listener(data.client):
-            return
-        state = self.listener_clients.get(data.client.id)
-        target = state["target"] if state else None
-        if (self.capture_ending() or not self.active_listener(data.client)
-                or target is None or state["generation"] != self.listener_generation
-                or data.server.via is not None
-                or data.server.address not in state["dial_targets"]
-                or self.listener_self_target(*data.server.address)):
-            data.server.error = "Proxy listener destination refused"
-            return
-        host, port = data.server.address
-        if port != self.listener_port:
-            return
-        generation = self.listener_generation
-        # The pinned dial resolves names after this hook. Resolve same-port names here and
-        # pin the numeric address, so a DNS alias or later rebinding cannot reach us.
-        try:
-            answers = await self.loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except (OSError, ValueError):
-            answers = ()
-        if (generation != self.listener_generation or state["generation"] != self.listener_generation
-                or not self.active_listener(data.client)
-                or self.capture_ending() or data.client.id not in self.listener_clients):
-            data.server.error = "Proxy listener destination refused"
-            return
-        addresses = [answer[4][0] for answer in answers if answer[4]]
-        if not addresses or any(self.listener_self_target(address, port) for address in addresses):
-            data.server.error = "Proxy listener destination refused"
-            return
-        if data.server.tls and not data.server.sni:
-            data.server.sni = host
-        data.server.address = (addresses[0], port)
-
     def refuse(self, flow):
         """Check the scope of every intercepted request before emitting headers or keeping its body."""
         info = self.clients.get(flow.client_conn.id)
@@ -1067,9 +725,7 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             return
         if self.refuse(flow):
             return
-        metadata = getattr(flow, "metadata", None)
-        if metadata is None:
-            metadata = flow.metadata = {}
+        state = flow_state(flow)
         hidden = self.policy is not None and self.policy.paused
         conditional_rules = any(rule.app is None and rule.enabled and rule.conditions is not None
                                 for rule in self.saved_rules)
@@ -1078,25 +734,25 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         target = self.any_app_rule_target(flow) if inspect_target else None
         if hidden:
             # Pause: a flow that starts now sends no events and keeps no body. Mocks and maps still apply.
-            metadata["mitten_hidden"] = True
+            state.hidden = True
         else:
             self.follow_body(flow, "request", flow.request)
             snapshot = self.request_head(flow)
             if target is not None:
-                metadata["mitten_any_app_target"] = True
+                state.any_app_target = True
                 # An origin can answer before a streamed upload reaches the request hook.
                 if rule := self.select_web_rule(flow, target, request_eligible=False, header_evidence=True):
-                    metadata["mitten_early_response_rule"] = rule
+                    state.early_response_rule = rule
         map_binding = self.development_requestheaders(flow) if self.development_policy else None
         any_app_map = target is not None and self.map_request_form(flow.request)
         simulation_eligible = not hidden and target is not None and self.simulation_eligible(flow)
         if any_app_map or simulation_eligible or target is not None and conditional_rules:
             self.apply_web_header_rule(flow, target, simulation_eligible=simulation_eligible)
-        simulated = metadata.get("mitten_simulation_winner")
+        simulated = state.simulation_winner
         if simulated:
-            metadata.pop("mitten_early_response_rule", None)
-        if any_app_map and self.is_listener(flow.client_conn) and not metadata.get("mitten_map_error"):
-            if (mapped := metadata.get("mitten_mapped")) is not None:
+            state.early_response_rule = None
+        if any_app_map and self.is_listener(flow.client_conn) and not state.map_error:
+            if (mapped := state.mapped) is not None:
                 self.listener_clients[flow.client_conn.id]["dial_targets"].add((mapped.host, mapped.port))
         if not hidden:
             fields = self.request_fields(flow)
@@ -1110,34 +766,34 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
                 fields["anyAppSimulationEligible"] = True
             self.send("request", **fields, **self.streamed(flow), request=snapshot)
             if simulated:
-                metadata["mitten_simulation_head_sent"] = True
+                state.simulation_head_sent = True
 
     def request(self, flow):
-        metadata = flow_metadata(flow)
-        if metadata.get("mitten_request_rewrite_done"):
+        state = flow_state(flow)
+        if state.request_rewrite_done:
             return
-        selected = metadata.pop("mitten_selected_rule", None)
-        deferred = flow.__dict__.pop("_mitten_deferred_generation", None)
-        deferred_scoped = flow.__dict__.pop("_mitten_deferred_scoped", None)
-        deferred_simulation = flow.__dict__.pop("_mitten_deferred_simulation", False)
-        if metadata.get("mitten_mapped"):
+        selected = state.take("selected_rule")
+        deferred, deferred_scoped, deferred_simulation = (
+            state.deferred_generation, state.deferred_scoped, state.deferred_simulation)
+        state.clear_deferred()
+        if state.mapped:
             original_trailers = flow.request.trailers
             flow.request.trailers = None
-            if not metadata.get("mitten_hidden"):
+            if not state.hidden:
                 snapshot = {"body": body(flow.request)}
                 if original_trailers:
                     snapshot["replayUnsupported"] = "Request trailers are not supported for replay."
                 self.send("request", flowID=flow.id, **self.streamed(flow), **self.rule_decision_fields(flow), request=snapshot)
                 self.store_body(flow, "request", flow.request)
-            flow.__dict__.pop("_mitten_condition_evidence", None)
+            state.condition_evidence = None
             return
-        if metadata.get("mitten_refused") or self.development_policy and self.refuse(flow):
-            flow.__dict__.pop("_mitten_condition_evidence", None)
+        if state.refused or self.development_policy and self.refuse(flow):
+            state.condition_evidence = None
             return
-        hidden = metadata.get("mitten_hidden")
+        hidden = state.hidden
         original_snapshot = self.request_body(flow) if not hidden else None
         response_started = getattr(flow, "response", None) is not None
-        simulated = metadata.get("mitten_simulation_winner", False)
+        simulated = state.simulation_winner
         binding, scoped = None, simulated
         if self.development_policy and not simulated:
             if deferred is None:
@@ -1158,14 +814,14 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             if rule is not None:
                 if rule.simulation is not None and not hidden and not rule.simulation.upload_bytes_per_second:
                     self.start_simulation(flow, rule, True, target=target, at_headers=False)
-                    metadata["mitten_simulation_head_sent"] = True
+                    state.simulation_head_sent = True
                 elif rule.mock is not None:
                     self.apply_saved_mock(flow, rule)
                 elif rule.phases:
-                    flow.metadata["mitten_breakpoint"] = (rule, None)
+                    state.breakpoint = (rule, None)
                 elif rule.rewrite is not None and not hidden:
                     if rule.rewrite.phase == "response":
-                        flow.metadata["mitten_response_rewrite"] = rule
+                        state.response_rewrite = rule
                     else:
                         rewrite = rule
         elif (not hidden and target is not None and not buffered and not scoped
@@ -1178,11 +834,11 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             if self.development_policy:
                 fields["developmentMockBinding"] = binding
             if rewrite is None:
-                if not simulated and metadata.get("mitten_simulation_winner"):
+                if not simulated and state.simulation_winner:
                     fields.update(self.rule_decision_fields(flow))
                 self.send("request", flowID=flow.id, **self.streamed(flow), request=original_snapshot, **fields)
             else:
-                flow.metadata["mitten_request_rewrite_done"] = True
+                state.request_rewrite_done = True
 
                 def snapshot(current):
                     return dict(self.request_fields(current), **self.streamed(current), **fields,
@@ -1191,7 +847,7 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
                 self.send("request", **self.rewrite_fields(flow, rewrite, "request", snapshot))
             if not self.pause(flow, "request"):
                 self.store_body(flow, "request", flow.request)
-        flow.__dict__.pop("_mitten_condition_evidence", None)
+        state.condition_evidence = None
 
     def request_fields(self, flow):
         return {**super().request_fields(flow), **self.rule_decision_fields(flow)}
@@ -1205,26 +861,23 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
                   ended=ended, reason=reason)
 
     def stream_response_early(self, flow):
-        metadata = flow_metadata(flow)
+        state = flow_state(flow)
         # These actions still need their stock buffering decision. A streamed body already cannot
         # be held or rewritten. Preserve that behavior if the runtime switches after its threshold.
-        if (metadata.get("mitten_response_rewrite") or metadata.get("mitten_early_response_rule")
-                or (metadata.get("mitten_simulation_winner")
-                    and (metadata.get("mitten_rule_decision") or {}).get("outcome") != "passedThrough")):
+        if (state.response_rewrite or state.early_response_rule
+                or (state.simulation_winner
+                    and (state.rule_decision or {}).get("outcome") != "passedThrough")):
             return False
-        selected = metadata.get("mitten_breakpoint")
+        selected = state.breakpoint
         return selected is None or "response" not in selected[0].phases
 
     def stream_window_visible(self, flow):
-        if not super().stream_window_visible(flow) or flow_metadata(flow).get("mitten_stream_revoked"):
+        if not super().stream_window_visible(flow) or flow_state(flow).stream_revoked:
             return False
         # Fence a revoked interception even during the change of routing policy.
         client = flow.client_conn
-        if self.is_listener(client):
-            state = self.listener_clients.get(client.id)
-            if (state is None or state["generation"] != self.listener_generation
-                    or not self.active_listener(client)):
-                return False
+        if self.is_listener(client) and not self.listener_client_current(client):
+            return False
         basis = self.intercepted.get(client.id)
         if basis is not None:
             return self.still_granted(basis, self.installing_policy or self.policy)
@@ -1232,16 +885,17 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
         return info is None or info.kind != "intercepted"
 
     def responseheaders(self, flow):
-        if flow.metadata.get("mitten_mapped"):
+        if flow_state(flow).mapped:
             strip_map_headers(flow.response, MAP_RESPONSE_HEADERS)
         super().responseheaders(flow)
 
     def response(self, flow):
         self.responding.pop(flow.id, None)
         self.end_stream_window(flow.id, flush=True)
-        if flow.metadata.get("mitten_mapped"):
+        state = flow_state(flow)
+        if state.mapped:
             flow.response.trailers = None
-        if self.silent(flow) or flow_metadata(flow).get("mitten_stream_terminated"):
+        if self.silent(flow) or state.stream_terminated:
             return
         if failure := self.upstream_error(flow):
             from mitmproxy.flow import Error
@@ -1249,17 +903,17 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             self.error(flow)
             return
         # Map Remote has already routed a mapped flow, and no rule holds it.
-        eligible = (flow.metadata.get("mitten_any_app_target") and not flow.metadata.get("mitten_mapped")
+        eligible = (state.any_app_target and not state.mapped
                     and self.any_app_hold_eligible(flow, "response"))
         fields = {"anyAppResponseBreakpointEligible": True} if eligible else {}
-        rewrite = flow.metadata.pop("mitten_response_rewrite", None)
-        early = flow.metadata.pop("mitten_early_response_rule", None)
-        if early and not flow.metadata.get("mitten_mapped") and not self.rule_eligible(flow):
+        rewrite = state.take("response_rewrite")
+        early = state.take("early_response_rule")
+        if early and not state.mapped and not self.rule_eligible(flow):
             if early.rewrite is not None:
                 rewrite = early
             else:
-                flow.metadata["mitten_breakpoint"] = (early, None)
-        if rewrite is not None and not flow.metadata.get("mitten_mocked"):
+                state.breakpoint = (early, None)
+        if rewrite is not None and not state.mocked:
             def snapshot(current):
                 return dict(self.response_fields(current), **fields)
 
@@ -1270,10 +924,9 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             self.store_body(flow, "response", flow.response)
 
     def error(self, flow):
-        flow.__dict__.pop("_mitten_condition_evidence", None)
-        flow.__dict__.pop("_mitten_deferred_generation", None)
-        flow.__dict__.pop("_mitten_deferred_scoped", None)
-        flow.__dict__.pop("_mitten_deferred_simulation", None)
+        state = flow_state(flow)
+        state.condition_evidence = None
+        state.clear_deferred()
         self.finish_mock_delay(flow.id)
         self.cancel_simulation(flow.id, abort=True)
         reply = self.mock_replies.get(flow.id)
@@ -1281,12 +934,11 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
             reply.release()
         self.responding.pop(flow.id, None)
         self.end_stream_window(flow.id, flush=True)
-        metadata = flow_metadata(flow)
-        if metadata.get("mitten_map_error") == MAP_SAME_SOCKET_ERROR and not flow.request.is_http2:
+        if state.map_error == MAP_SAME_SOCKET_ERROR and not flow.request.is_http2:
             self.close_writer_after_kill(flow.client_conn)
-        if self.silent(flow) or metadata.get("mitten_stream_terminated"):
+        if self.silent(flow) or state.stream_terminated:
             return
-        reason = metadata.get("mitten_map_error", flow.error.msg)
+        reason = flow.error.msg if state.map_error is None else state.map_error
         self.send_error(flow, flow.error.timestamp, safe_text(reason, 2048))
         # A body cut off by the error keeps the prefix that arrived.
         self.unfollow(flow.id)
@@ -1340,9 +992,9 @@ class AllAppsBridge(RuleHooks, TunnelRows, WebSocketHooks, Bridge):
 
     def done(self):
         self.classifier.done()
-        if self.listener_parse_restore is not None:
-            self.listener_parse_restore()
-            self.listener_parse_restore = None
+        if self.request_head_restore is not None:
+            self.request_head_restore()
+            self.request_head_restore = None
         if self.websocket_relay_restore is not None:
             self.websocket_relay_restore()
             self.websocket_relay_restore = None

@@ -191,7 +191,7 @@ def exercise(engine, resources, root):
         "# Model a runtime ending a flow without calling its usual terminal error hook.\n"
         "def error(flow):\n"
         f"    if flow.request.headers.get('X-Mitten-Test') == {marker + '-ndjson-client-cancel-nohook'!r}:\n"
-        "        if not flow.metadata.get('mitten_stream_terminated'):\n"
+        "        if not module['flow_state'](flow).stream_terminated:\n"
         "            return\n"
         "    bridge.error(flow)\n"
         "def running():\n"

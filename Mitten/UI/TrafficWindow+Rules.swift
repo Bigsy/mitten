@@ -186,80 +186,73 @@ extension TrafficWindow {
         }
     }
 
-    func inspector(_ flow: TrafficFlow, showingContent: Bool) -> some View {
-        var mock: (() -> Void)?
-        var anyAppMock: (() -> Void)?
-        var executableMock: (() -> Void)?
-        var issue: String?
-        var seedBreakpoint: ((PausePhase) -> Void)?
-        var seedAnyAppRequestBreakpoint: (() -> Void)?
-        var seedAnyAppResponseBreakpoint: (() -> Void)?
-        var seedExecutableRequestBreakpoint: (() -> Void)?
-        var seedExecutableResponseBreakpoint: (() -> Void)?
+    private func ruleActions(for flow: TrafficFlow) -> TrafficInspector.RuleActions {
+        var actions = TrafficInspector.RuleActions()
         let development = FlowRuleContext(flow: flow, evidence: flow.developmentMock, capture: capture)
         let scoped = development?.granted == true ? development : nil
         if let scoped, scoped.methodComplete {
-            seedBreakpoint = { phase in
-                let existing = scoped.matching(capture.savedRules).filter {
-                    if case .breakpoint = $0.action { $0.conditions == nil } else { false }
-                }.max { $0.match.priority < $1.match.priority }
-                var draft = existing ?? SavedRule(app: scoped.app, localhostPort: scoped.localhostPort,
-                                                  match: scoped.match, action: .breakpoint(phases: [phase]))
-                if case .breakpoint(var phases) = draft.action, !phases.contains(phase) {
-                    phases.append(phase)
-                    draft.action = .breakpoint(phases: phases)
-                }
-                draft.enabled = true
-                sheets.present(.breakpointRule(draft))
-            }
+            actions.breakpoints = [
+                .init(title: "Break on Request…") { openAppBreakpoint(scoped, phase: .request) },
+                .init(title: "Break on Response…") { openAppBreakpoint(scoped, phase: .response) }
+            ]
         }
         let anyAppSession = capture.canEnableWebRules ? store.sessionID : nil
         let executable = flow.ruleExecutablePath(in: anyAppSession)
         let anyAppRequest = flow.canSeedAnyAppBreakpoint(.request, in: anyAppSession)
         let anyAppResponse = flow.canSeedAnyAppBreakpoint(.response, in: anyAppSession)
-        if anyAppRequest || anyAppResponse, !flow.methodTruncated, let method = flow.method, let url = flow.copyableURL {
-            if anyAppRequest {
-                seedAnyAppRequestBreakpoint = { openWebBreakpoint(method: method, url: url, executable: nil, phase: .request) }
-                if let executable {
-                    seedExecutableRequestBreakpoint = {
-                        openWebBreakpoint(method: method, url: url, executable: executable, phase: .request)
-                    }
-                }
+        if !flow.methodTruncated, let method = flow.method, let url = flow.copyableURL {
+            func offer(_ title: String, _ phase: PausePhase, executable: String?) {
+                actions.breakpoints.append(.init(title: title) {
+                    openWebBreakpoint(method: method, url: url, executable: executable, phase: phase)
+                })
             }
-            if anyAppResponse {
-                seedAnyAppResponseBreakpoint = { openWebBreakpoint(method: method, url: url, executable: nil, phase: .response) }
-                if let executable {
-                    seedExecutableResponseBreakpoint = {
-                        openWebBreakpoint(method: method, url: url, executable: executable, phase: .response)
-                    }
-                }
+            if anyAppRequest { offer("Break on Request for Any App…", .request, executable: nil) }
+            if anyAppResponse { offer("Break on Response for Any App…", .response, executable: nil) }
+            if let executable {
+                if anyAppRequest { offer("Break on Request for This Executable…", .request, executable: executable) }
+                if anyAppResponse { offer("Break on Response for This Executable…", .response, executable: executable) }
             }
         }
         let canMockAnyApp = anyAppRequest && flow.status != nil
         if scoped != nil || canMockAnyApp {
-            mock = { openMock(for: flow, scoped: scoped) }
-            if scoped != nil && canMockAnyApp { anyAppMock = { openMock(for: flow, scoped: nil) } }
-            if canMockAnyApp, let executable { executableMock = { openMock(for: flow, scoped: nil, executable: executable) } }
-            if capture.preparingMock {
-                issue = "Preparing mock body…"
+            actions.mock = { openMock(for: flow, scoped: scoped) }
+            if scoped != nil && canMockAnyApp { actions.anyAppMock = { openMock(for: flow, scoped: nil) } }
+            if canMockAnyApp, let executable {
+                actions.executableMock = { openMock(for: flow, scoped: nil, executable: executable) }
             }
+            if capture.preparingMock { actions.mockProblem = "Preparing mock body…" }
         } else if development != nil {
-            mock = {}
-            issue = "Approve this development app’s capture access before saving a mock."
+            actions.mock = {}
+            actions.mockProblem = "Approve this development app’s capture access before saving a mock."
         }
+        if let presentation = store.presentationID {
+            let reference = ResponseReference(presentationID: presentation, flowID: flow.id)
+            if canCreateRewrite(for: reference) { actions.createRewrite = { createRewrite(for: reference) } }
+            if simulationDraft(for: reference) != nil { actions.createSimulation = { createSimulation(for: reference) } }
+        }
+        if let hold = holds.first(where: { $0.id.flow == flow.id }) {
+            actions.showBreakpoint = { showBreakpoints(hold.id) }
+        }
+        return actions
+    }
+
+    private func openAppBreakpoint(_ scoped: FlowRuleContext, phase: PausePhase) {
+        let existing = scoped.matching(capture.savedRules).filter {
+            if case .breakpoint = $0.action { $0.conditions == nil } else { false }
+        }.max { $0.match.priority < $1.match.priority }
+        var draft = existing ?? SavedRule(app: scoped.app, localhostPort: scoped.localhostPort,
+                                          match: scoped.match, action: .breakpoint(phases: [phase]))
+        if case .breakpoint(var phases) = draft.action, !phases.contains(phase) {
+            phases.append(phase)
+            draft.action = .breakpoint(phases: phases)
+        }
+        draft.enabled = true
+        sheets.present(.breakpointRule(draft))
+    }
+
+    func inspector(_ flow: TrafficFlow, showingContent: Bool) -> some View {
         let spool = store.bodySpool(for: flow)
-        let hold = holds.first { $0.id.flow == flow.id }
         let presentation = store.presentationID
-        let createRewrite: (() -> Void)? = presentation.flatMap {
-            let reference = ResponseReference(presentationID: $0, flowID: flow.id)
-            guard canCreateRewrite(for: reference) else { return nil }
-            return { self.createRewrite(for: reference) }
-        }
-        let createSimulation: (() -> Void)? = presentation.flatMap {
-            let reference = ResponseReference(presentationID: $0, flowID: flow.id)
-            guard simulationDraft(for: reference) != nil else { return nil }
-            return { self.createSimulation(for: reference) }
-        }
         let traceAction: ((String) -> Void)? = store.selectedResponseReference.flatMap { source in
             guard showingContent, source.flowID == flow.id else { return nil }
             let revision = store.selectionRevision
@@ -293,14 +286,7 @@ extension TrafficWindow {
                                 edit: offlineOnly ? nil : { requestAction(.edit, flow.id) },
                                 copyRequest: { requestAction(.curl, flow.id) },
                                 loadingRequest: requestTask != nil,
-                                mock: mock, mockProblem: issue, anyAppMock: anyAppMock, executableMock: executableMock,
-                                seedBreakpoint: seedBreakpoint, seedAnyAppRequestBreakpoint: seedAnyAppRequestBreakpoint,
-                                seedAnyAppResponseBreakpoint: seedAnyAppResponseBreakpoint,
-                                seedExecutableRequestBreakpoint: seedExecutableRequestBreakpoint,
-                                seedExecutableResponseBreakpoint: seedExecutableResponseBreakpoint,
-                                createRewrite: createRewrite,
-                                createSimulation: createSimulation,
-                                showBreakpoint: hold.map { hold in { showBreakpoints(hold.id) } },
+                                rules: ruleActions(for: flow),
                                 original: flow.replayOf.map { id in { store.selectOriginal(id) } },
                                 comparison: ResponseComparison(replay: flow, in: store),
                                 comparisonParentSize: { comparisonParentSize },

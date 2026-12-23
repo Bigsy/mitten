@@ -703,124 +703,153 @@ final class CaptureSession {
             receiveProject(frames, end: end, current: current, project: project)
             return
         }
-        var liveFrames = frames[...]
+        var live = frames[...]
         if phase == .starting {
-            // The readiness boundary is an event, even when the socket delivers both sides together.
-            let readyIndex = frames.firstIndex { frame in
-                guard case .event(let event) = frame, event.sessionID == current.id else { return false }
-                if case .proxyListener(let port) = current.mode {
-                    return event.type == .ready && event.mode == "proxyListener" && event.listenerPort == UInt16(port)
-                }
-                return event.type == .ready && event.mode == nil && event.listenerPort == nil
-            }
-            let prefix = frames[..<(readyIndex ?? frames.endIndex)]
-            if let failure = startupFailure(in: Self.events(in: prefix, for: current.id)) {
-                finish(current, issue: failure)
-                return
-            }
-            keepEarly(prefix, in: current)
-            if let readyIndex, case .event(let ready) = frames[readyIndex] {
-                if current.startedByCLI,
-                   end != nil || current.policy?.paused != false || cliAccess?.canCommitControlStart(current, in: self) != true {
-                    finish(current, issue: end == nil ? nil : exitIssue(current, socketClosed: true))
-                    return
-                }
-                // The standalone engine has read its configuration. Remove the password file before going live.
-                if case .proxyListener = current.mode, !removeListenerConfig(current) {
-                    let issue = CaptureIssue(message: "Mitten couldn’t remove the temporary proxy listener configuration.",
-                                             action: .proxyListener)
-                    finish(current, issue: issue)
-                    return
-                }
-                liveFrames = frames[readyIndex...]
-                goLive(current, ready: ready)
-                if case .proxyListener = current.mode {
-                    listener = current.listener
-                    listenerState = .live
-                }
-                supportsScopedLocalhost = ready.scopedLocalhost == true
-                if !supportsScopedLocalhost, current.policy?.localhostPorts != nil {
-                    current.policy?.localhostPorts = nil
-                    policyError = Self.localhostUnsupported
-                }
-                supportsWatchedPorts = ready.watchedPorts == true
-                if !supportsWatchedPorts, current.policy?.watchedPorts != nil {
-                    current.policy?.watchedPorts = nil
-                    policyError = Self.watchedPortsUnsupported
-                }
-                confirmStartingPolicy(current)
-                if current.startedByCLI { cliAccess?.controlDidGoLive(current, in: self) }
-                guard !current.ended else { return }
-                startHeartbeat(current)
-            }
+            guard let rest = receiveStartup(frames, end: end, from: current) else { return }
+            live = rest
         }
-        if phase == .live {
-            let early = current.early
-            current.early = []
-            let received = early + liveFrames
-            current.acceptanceTrace?.record(received, from: current.id)
-            store.apply(received, from: current.id)
-            let events = Self.events(in: received, for: current.id)
-            if let unavailable = events.first(where: { $0.type == .diagnostic && $0.category == "listenerUnavailable" }) {
-                if case .proxyListener = current.mode {
-                    finish(current, issue: Self.listenerProblem(unavailable.reason))
-                    return
-                }
-                listener = nil
-                listenerState = .failed
-                listenerIssue = Self.listenerProblem(unavailable.reason).message
+        if phase == .live, !receiveLive(live, from: current) { return }
+        receiveEnd(end, from: current)
+    }
+
+    /// Handles frames up to the engine's `ready` event and goes live on it. Returns the frames from `ready` on,
+    /// or nil when the run ended here.
+    private func receiveStartup(_ frames: [EventFrame], end: EventSocket.End?, from current: Run) -> ArraySlice<EventFrame>? {
+        // The readiness boundary is an event, even when the socket delivers both sides together.
+        let readyIndex = frames.firstIndex { frame in
+            guard case .event(let event) = frame, event.sessionID == current.id else { return false }
+            if case .proxyListener(let port) = current.mode {
+                return event.type == .ready && event.mode == "proxyListener" && event.listenerPort == UInt16(port)
             }
-            if nativeTrafficRevealID.flatMap({ store.flows[$0] }) == nil {
-                let native = events.lazy.compactMap { event -> String? in
-                    guard event.type == .request || (event.type == .tunnel && event.state == "open"),
-                          let id = event.flowID, self.store.flows[id]?.isLocallySent != true else { return nil }
-                    return id
-                }
-                if firstNativeTrafficID == nil { firstNativeTrafficID = native.first }
-                nativeTrafficRevealID = native.first { store.flows[$0] != nil }
-            }
-            for event in events where event.type == .diagnostic {
-                guard let target = event.host else { continue }
-                let intent: PolicyIntent
-                switch event.category {
-                case "developmentAppChanged":
-                    guard currentPolicy?.httpsApps.contains(target) == true, currentPolicy?.apps.contains(where: {
-                        $0.app == target && $0.developmentCode?.cdHash == event.reason
-                    }) == true, changedApps.insert(target).inserted else { continue }
-                    disableRuleIntents { $0.app == target && $0.localhostPort == nil }
-                    intent = .revokeDevelopmentApp(target)
-                case "serviceIdentityChanged":
-                    guard currentPolicy?.httpsServices?.contains(where: {
-                        $0.domain == target && $0.leafSHA256 == event.reason
-                    }) == true, changedServices.insert(target).inserted else { continue }
-                    intent = .revokeDevelopmentService(target)
-                default: continue
-                }
-                Task {
-                    guard run === current, !current.ended else { return }
-                    await applyRevocation(intent, in: current)
-                }
-            }
-            if Self.hasDiagnostic("providerTimeout", in: Self.events(in: liveFrames, for: current.id)) {
-                cancelPolicyRequests(with: .providerTimeout)
-                finish(current, issue: Self.policyTimeoutIssue)
-                return
-            }
-            discardInactiveGuidedHTTPS()
-            if let progress = guidedHTTPS, progress.revealID.flatMap({ store.flows[$0] }) == nil {
-                let matches = Self.events(in: received, for: progress.session).lazy.compactMap { event -> String? in
-                    guard let id = event.flowID, let started = event.started, started >= progress.after,
-                          self.store.flows[id]?.isLocallySent != true, progress.grant.matches(event) else { return nil }
-                    return id
-                }
-                if guidedHTTPS?.observedID == nil { guidedHTTPS?.observedID = matches.first }
-                guidedHTTPS?.revealID = matches.first { store.flows[$0] != nil }
-            }
+            return event.type == .ready && event.mode == nil && event.listenerPort == nil
         }
-        if end == .overflow {
+        let prefix = frames[..<(readyIndex ?? frames.endIndex)]
+        if let failure = startupFailure(in: Self.events(in: prefix, for: current.id)) {
+            finish(current, issue: failure)
+            return nil
+        }
+        keepEarly(prefix, in: current)
+        guard let readyIndex, case .event(let ready) = frames[readyIndex] else { return [] }
+        if current.startedByCLI,
+           end != nil || current.policy?.paused != false || cliAccess?.canCommitControlStart(current, in: self) != true {
+            finish(current, issue: end == nil ? nil : exitIssue(current, socketClosed: true))
+            return nil
+        }
+        // The standalone engine has read its configuration. Remove the password file before going live.
+        if case .proxyListener = current.mode, !removeListenerConfig(current) {
+            finish(current, issue: CaptureIssue(message: "Mitten couldn’t remove the temporary proxy listener configuration.",
+                                                action: .proxyListener))
+            return nil
+        }
+        goLive(current, ready: ready)
+        if case .proxyListener = current.mode {
+            listener = current.listener
+            listenerState = .live
+        }
+        adoptCapabilities(of: ready, in: current)
+        confirmStartingPolicy(current)
+        if current.startedByCLI { cliAccess?.controlDidGoLive(current, in: self) }
+        guard !current.ended else { return nil }
+        startHeartbeat(current)
+        return frames[readyIndex...]
+    }
+
+    /// An older extension accepts a policy without the parts it cannot route, so those are dropped and reported.
+    private func adoptCapabilities(of ready: FlowEvent, in current: Run) {
+        supportsScopedLocalhost = ready.scopedLocalhost == true
+        if !supportsScopedLocalhost, current.policy?.localhostPorts != nil {
+            current.policy?.localhostPorts = nil
+            policyError = Self.localhostUnsupported
+        }
+        supportsWatchedPorts = ready.watchedPorts == true
+        if !supportsWatchedPorts, current.policy?.watchedPorts != nil {
+            current.policy?.watchedPorts = nil
+            policyError = Self.watchedPortsUnsupported
+        }
+    }
+
+    /// Applies a live run's frames, after any it kept from before `ready`. Returns false when the run ended here.
+    private func receiveLive(_ frames: ArraySlice<EventFrame>, from current: Run) -> Bool {
+        let received = current.early + frames
+        current.early = []
+        current.acceptanceTrace?.record(received, from: current.id)
+        store.apply(received, from: current.id)
+        let events = Self.events(in: received, for: current.id)
+        if let unavailable = events.first(where: { $0.type == .diagnostic && $0.category == "listenerUnavailable" }) {
+            let problem = Self.listenerProblem(unavailable.reason)
+            if case .proxyListener = current.mode {
+                finish(current, issue: problem)
+                return false
+            }
+            listener = nil
+            listenerState = .failed
+            listenerIssue = problem.message
+        }
+        noteNativeTraffic(in: events)
+        for event in events where event.type == .diagnostic { revokeChangedGrant(event, in: current) }
+        if Self.hasDiagnostic("providerTimeout", in: Self.events(in: frames, for: current.id)) {
+            cancelPolicyRequests(with: .providerTimeout)
+            finish(current, issue: Self.policyTimeoutIssue)
+            return false
+        }
+        discardInactiveGuidedHTTPS()
+        noteGuidedTraffic(in: received)
+        return true
+    }
+
+    /// Remembers the first request or tunnel this capture observed, and the first still retained to reveal.
+    private func noteNativeTraffic(in events: some Collection<FlowEvent>) {
+        guard nativeTrafficRevealID.flatMap({ store.flows[$0] }) == nil else { return }
+        let native = events.lazy.compactMap { event -> String? in
+            guard event.type == .request || (event.type == .tunnel && event.state == "open"),
+                  let id = event.flowID, self.store.flows[id]?.isLocallySent != true else { return nil }
+            return id
+        }
+        if firstNativeTrafficID == nil { firstNativeTrafficID = native.first }
+        nativeTrafficRevealID = native.first { store.flows[$0] != nil }
+    }
+
+    private func noteGuidedTraffic(in frames: [EventFrame]) {
+        guard let progress = guidedHTTPS, progress.revealID.flatMap({ store.flows[$0] }) == nil else { return }
+        let matches = Self.events(in: frames, for: progress.session).lazy.compactMap { event -> String? in
+            guard let id = event.flowID, let started = event.started, started >= progress.after,
+                  self.store.flows[id]?.isLocallySent != true, progress.grant.matches(event) else { return nil }
+            return id
+        }
+        if guidedHTTPS?.observedID == nil { guidedHTTPS?.observedID = matches.first }
+        guidedHTTPS?.revealID = matches.first { store.flows[$0] != nil }
+    }
+
+    /// Revokes an HTTPS grant whose app or test service no longer has the identity that was approved.
+    private func revokeChangedGrant(_ event: FlowEvent, in current: Run) {
+        guard let target = event.host else { return }
+        let intent: PolicyIntent
+        switch event.category {
+        case "developmentAppChanged":
+            guard currentPolicy?.httpsApps.contains(target) == true, currentPolicy?.apps.contains(where: {
+                $0.app == target && $0.developmentCode?.cdHash == event.reason
+            }) == true, changedApps.insert(target).inserted else { return }
+            disableRuleIntents { $0.app == target && $0.localhostPort == nil }
+            intent = .revokeDevelopmentApp(target)
+        case "serviceIdentityChanged":
+            guard currentPolicy?.httpsServices?.contains(where: {
+                $0.domain == target && $0.leafSHA256 == event.reason
+            }) == true, changedServices.insert(target).inserted else { return }
+            intent = .revokeDevelopmentService(target)
+        default: return
+        }
+        Task {
+            guard run === current, !current.ended else { return }
+            await applyRevocation(intent, in: current)
+        }
+    }
+
+    private func receiveEnd(_ end: EventSocket.End?, from current: Run) {
+        switch end {
+        case .overflow:
             finish(current, issue: CaptureIssue(
                 message: "Capture stopped because the traffic buffer filled. Start again to resume.", action: .retry))
-        } else if end == .eof {
+        case .eof:
             // A startup failure can close the socket before its stderr or exit notification arrives.
             Task {
                 try? await Task.sleep(for: Self.closedSocketSettle)
@@ -829,6 +858,7 @@ final class CaptureSession {
                 guard run === current, !current.ended else { return }
                 finish(current, issue: exitIssue(current, socketClosed: true, startupFailure: failure))
             }
+        case nil: break
         }
     }
 
@@ -837,41 +867,6 @@ final class CaptureSession {
         frames.lazy.compactMap { frame -> FlowEvent? in
             guard case .event(let event) = frame, event.sessionID == session else { return nil }
             return event
-        }
-    }
-
-    private static func hasDiagnostic(_ category: String, in events: some Sequence<FlowEvent>) -> Bool {
-        events.contains { $0.type == .diagnostic && $0.category == category }
-    }
-
-    /// Before `ready`, the engine can report that it cannot run this capture at all.
-    private func startupFailure(in events: some Sequence<FlowEvent>) -> CaptureIssue? {
-        if let unavailable = events.first(where: { $0.type == .diagnostic && $0.category == "listenerUnavailable" }) {
-            return Self.listenerProblem(unavailable.reason)
-        }
-        if Self.hasDiagnostic("versionMismatch", in: events) {
-            return startupIssue(.versionMismatch)
-        }
-        if Self.hasDiagnostic("classifierUnavailable", in: events) {
-            return startupIssue(.classifierUnavailable)
-        }
-        if Self.hasDiagnostic("rulesUnavailable", in: events) {
-            return startupIssue(.rulesUnavailable)
-        }
-        return nil
-    }
-
-    private func startupIssue(_ failure: EventSocket.StartupFailure) -> CaptureIssue {
-        switch failure {
-        case .versionMismatch:
-            return CaptureIssue.engineProblem(executable, bundled: "Mitten’s capture engine does not have mitmproxy_rs 0.12.16.",
-                                              replacement: "The engine in MITTEN_MITMDUMP does not have mitmproxy_rs 0.12.16.")
-        case .classifierUnavailable:
-            return CaptureIssue.engineProblem(executable, bundled: "Mitten’s capture engine cannot tell tunnels from intercepted connections.",
-                                              replacement: "The engine in MITTEN_MITMDUMP cannot tell tunnels from intercepted connections.")
-        case .rulesUnavailable:
-            return CaptureIssue(message: "Mitten Network Extension did not confirm the capture rules. Reinstall the complete signed app.",
-                                action: .reinstall)
         }
     }
 
@@ -891,61 +886,6 @@ final class CaptureSession {
             }
         }
         if run === current, current.child?.isRunning != true { complete(current) }
-    }
-
-    func exitIssue(_ current: Run, socketClosed: Bool, startupFailure: EventSocket.StartupFailure? = nil) -> CaptureIssue {
-        if case .proxyListener = current.mode {
-            return Self.listenerProblem(nil)
-        }
-        if current.project != nil {
-            return Self.projectIssue(phase == .starting ? "The local project listener could not start."
-                                                        : "The local project listener closed.")
-        }
-        if phase == .starting, let startupFailure { return startupIssue(startupFailure) }
-        switch current.bytes.latest {
-        case .proxyFailed:
-            return CaptureIssue(message: "macOS didn’t add Mitten’s proxy configuration.", action: .retry,
-                                setupFailure: .proxyConfiguration)
-        case .approvalFailed:
-            return CaptureIssue(message: "macOS did not approve Mitten Network Extension. Enable it in System Settings, then start capture again.", action: .approval)
-        case .policyBlocked:
-            return CaptureIssue(message: "Your administrator blocks Mitten Network Extension.", action: .administrator,
-                                setupFailure: .policyBlocked)
-        case .extensionDamaged(let code):
-            return CaptureIssue(message: "This copy of Mitten is damaged or incomplete (error \(code)). Reinstall it from the original download.",
-                                action: .reinstall, setupFailure: .damaged)
-        case .activationFailed(let code):
-            return CaptureIssue(message: "macOS couldn’t activate Mitten Network Extension (error \(code)).",
-                                action: .retry, setupFailure: .activation(code))
-        case .extensionDisconnected:
-            return CaptureIssue(message: "The network extension disconnected. Start again to reconnect.", action: .retry)
-        case .restartRequired:
-            return CaptureIssue(message: "Restart your Mac to finish updating Mitten Network Extension.", action: .retry,
-                                setupFailure: .restartRequired)
-        case .redirectorStartup(let failure) where phase == .starting:
-            let message: String
-            switch failure {
-            case .helperSignal:
-                message = "Mitten’s extension helper ended after a signal. Retry capture. If the problem persists, quit and reopen Mitten."
-            case .helperExit:
-                message = "Mitten’s extension helper reported a startup failure. Retry capture. If the problem persists, quit and reopen Mitten."
-            case .controlTimeout:
-                message = "The capture engine timed out waiting for the extension’s local connection. Try starting capture again."
-            case .rejectedPeerTimeout:
-                message = "The capture engine timed out after rejecting a local connection. Try again with the complete signed app."
-            case .rejectedPeerCategoryTimeout(let category):
-                message = "The capture engine timed out after rejecting a local connection (\(category.rawValue)). The cause and peer are unknown. Try starting capture again."
-            }
-            return CaptureIssue(message: message, action: .retry)
-        case .redirectorFailed where phase == .starting:
-            return CaptureIssue(message: "Mitten Network Extension could not start. Check its status in System Settings.", action: .approval)
-        default:
-            if phase == .starting && !current.approvalActive {
-                return CaptureIssue(message: "Capture could not start. Check network extension approval in System Settings.", action: .approval)
-            }
-            return CaptureIssue(message: socketClosed ? "The engine’s event connection closed." : "The capture engine exited. Start again to reconnect.",
-                                action: .retry)
-        }
     }
 
     // How long a run waits for things outside the app.

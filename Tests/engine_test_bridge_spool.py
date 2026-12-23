@@ -19,12 +19,12 @@ import zlib
 
 
 if __package__:
-    from .bridge_test_support import drain_socket, patch_engine, record_sends
+    from .bridge_test_support import drain_socket, patch_engine, record_sends, with_state
     from .origin_helpers import async_poll_until, limits, poll_until
     from .spool_test_support import bridge, module, LIMITS, KEY, Message, layer_streams, SpoolCase
 else:
     with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
-        from bridge_test_support import drain_socket, patch_engine, record_sends
+        from bridge_test_support import drain_socket, patch_engine, record_sends, with_state
         from origin_helpers import async_poll_until, limits, poll_until
         from spool_test_support import bridge, module, LIMITS, KEY, Message, layer_streams, SpoolCase
 
@@ -825,11 +825,11 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         return [(fields["flowID"], fields["streamWindow"]) for kind, fields in self.sent
                 if kind == "preview" and "streamWindow" in fields]
 
-    def event_stream(self, addon, headers=None, *, flow_options=None, metadata=None):
+    def event_stream(self, addon, headers=None, *, flow_options=None, state=None):
         response = self.streamed_response(headers or {"content-type": "text/event-stream"})
         response.timestamp_end = None
         flow = self.flow(response=response)
-        flow.metadata.update(metadata or {})
+        with_state(bridge, flow, **(state or {}))
         for name, value in (flow_options or {}).items():
             setattr(flow.request, name, value)
         addon.responseheaders(flow)
@@ -837,10 +837,9 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
 
     async def test_exhausted_simulation_still_allows_real_origin_streams(self):
         addon = self.make_bridge()
-        metadata = {"mitten_simulation_winner": True,
-                    "mitten_simulation_evidence": {"mode": "offline", "attemptLimit": 2},
-                    "mitten_rule_decision": {"outcome": "passedThrough"}}
-        flow = self.event_stream(addon, metadata=metadata)
+        flow = self.event_stream(addon, state={
+            "simulation_winner": True, "simulation_evidence": {"mode": "offline", "attemptLimit": 2},
+            "rule_decision": {"outcome": "passedThrough"}})
         raw = b"data: healthy\n\n"
         self.assertTrue(callable(flow.response.stream))
         self.assertEqual(flow.response.stream(raw), raw)
@@ -925,15 +924,15 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
 
     async def test_event_stream_preserves_rules_silent_bodyless_and_local_project_flows(self):
         addon = self.make_bridge()
-        for metadata in (
-            {"mitten_response_rewrite": object()},
-            {"mitten_early_response_rule": object()},
-            {"mitten_breakpoint": (SimpleNamespace(phases={"response"}), None)},
-            {"mitten_simulation_winner": True},
-            {"mitten_mocked": True}, {"mitten_hidden": True}, {"mitten_refused": True},
+        for state in (
+            {"response_rewrite": object()},
+            {"early_response_rule": object()},
+            {"breakpoint": (SimpleNamespace(phases={"response"}), None)},
+            {"simulation_winner": True},
+            {"mocked": True}, {"hidden": True}, {"refused": True},
         ):
-            flow = self.event_stream(addon, metadata=metadata)
-            self.assertFalse(flow.response.stream, metadata)
+            flow = self.event_stream(addon, state=state)
+            self.assertFalse(flow.response.stream, state)
             self.assertNotIn(flow.id, addon.stream_windows)
             addon.unfollow(flow.id)
         for method in ("HEAD", "CONNECT"):
@@ -951,7 +950,7 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         local = bridge.LocalProjectBridge()
         local.loop = asyncio.get_running_loop()
         self.sent = record_sends(local, optional=True)
-        flow = self.event_stream(local, metadata={"mitten_project_admitted": True})
+        flow = self.event_stream(local, state={"project_admitted": True})
         self.assertFalse(flow.response.stream)
         flow.response.stream = True
         self.assertEqual(flow.response.stream(b"data: local\n\n"), b"data: local\n\n")

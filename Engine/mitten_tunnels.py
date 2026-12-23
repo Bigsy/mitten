@@ -13,6 +13,11 @@ TUNNEL_UPDATE = 1.0
 class TunnelRows:
     """Tunnel rows: every TCP connection the engine relays as a counted flow (All Apps mode)."""
 
+    def __init__(self):
+        super().__init__()
+        # Counted TCP flows shown as tunnel rows, by flow ID.
+        self.tunnels = {}
+
     def show_idle_tunnel(self, context):
         """Record an admitted connection with no bytes while protocol selection is still pending."""
         info = self.clients.get(context.client.id)
@@ -94,8 +99,7 @@ class TunnelRows:
             listener = self.listener_clients.get(client.id)
             # A proxy client carries no verified app identity. An exact CONNECT authority and
             # ClientHello name must both agree with a current domain grant.
-            if (self.active_listener(client) and listener is not None
-                    and listener["generation"] == self.listener_generation
+            if (self.listener_client_current(client)
                     and listener.get("tunnel") is not None and info.sni is not None
                     and domain_key(info.sni) == key and key
                     and key == listener["key"] and key in policy.https_domains):

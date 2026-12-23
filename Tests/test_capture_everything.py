@@ -609,7 +609,7 @@ class RefusalTests(Harness):
                 flow = Flow("c", host)
                 self.addon.requestheaders(flow)
                 self.assertTrue(flow.killed)
-                self.assertTrue(flow.metadata["mitten_refused"])
+                self.assertTrue(bridge.flow_state(flow).refused)
                 # The kill's error hook, and every later hook, keep quiet.
                 self.addon.error(flow)
                 self.addon.request(flow)
@@ -667,7 +667,7 @@ class PauseTests(Harness):
         self.addon.policy = bridge.Policy.parse(document(2, [grant()], paused=True))
         flow = Flow("c", "api.example.com")
         self.addon.requestheaders(flow)
-        self.assertTrue(flow.metadata["mitten_hidden"])
+        self.assertTrue(bridge.flow_state(flow).hidden)
         self.assertTrue(self.addon.silent(flow))
         # Even a flow its rule would hold.
         self.addon.hold_phases = lambda flow: frozenset(["request", "response"])
@@ -700,9 +700,9 @@ class AnyAppResponseTests(Harness):
                 flow.client_conn.tls = False
                 flow.request.scheme = "http"
                 flow.response = SimpleNamespace(stream=None, raw_content=b"ok", trailers=None)
-                flow.metadata["mitten_any_app_target"] = True
+                bridge.flow_state(flow).any_app_target = True
                 if mapped:
-                    flow.metadata["mitten_mapped"] = SimpleNamespace(url="http://127.0.0.1:8080")
+                    bridge.flow_state(flow).mapped = SimpleNamespace(url="http://127.0.0.1:8080")
                 sent = []
                 with patch.object(self.addon, "send_response", lambda flow, **fields: sent.append(fields)), \
                      patch.object(self.addon, "pause", lambda flow, phase: True):

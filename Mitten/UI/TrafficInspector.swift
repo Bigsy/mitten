@@ -2,6 +2,26 @@ import AppKit
 import SwiftUI
 
 struct TrafficInspector: View {
+    /// What this request can start a rule for. The inspector shows only the actions that are set.
+    struct RuleActions {
+        struct Breakpoint: Identifiable {
+            let title: String
+            let open: () -> Void
+            var id: String { title }
+        }
+
+        var mock: (() -> Void)?
+        var mockProblem: String?
+        var anyAppMock: (() -> Void)?
+        var executableMock: (() -> Void)?
+        /// In menu order.
+        var breakpoints: [Breakpoint] = []
+        var createRewrite: (() -> Void)?
+        var createSimulation: (() -> Void)?
+        /// Opens the breakpoint that is holding this request now.
+        var showBreakpoint: (() -> Void)?
+    }
+
     static let requestTabKey = "trafficInspectorRequestTab"
     static let responseTabKey = "trafficInspectorResponseTab"
 
@@ -26,18 +46,7 @@ struct TrafficInspector: View {
     @AppStorage(TrafficInspector.requestTabKey) private var savedRequestTab = MessagePane.Tab.headers
     @AppStorage(TrafficInspector.responseTabKey) private var savedResponseTab = MessagePane.Tab.headers
     var loadingRequest = false
-    var mock: (() -> Void)?
-    var mockProblem: String?
-    var anyAppMock: (() -> Void)? = nil
-    var executableMock: (() -> Void)? = nil
-    var seedBreakpoint: ((PausePhase) -> Void)?
-    var seedAnyAppRequestBreakpoint: (() -> Void)? = nil
-    var seedAnyAppResponseBreakpoint: (() -> Void)? = nil
-    var seedExecutableRequestBreakpoint: (() -> Void)? = nil
-    var seedExecutableResponseBreakpoint: (() -> Void)? = nil
-    var createRewrite: (() -> Void)?
-    var createSimulation: (() -> Void)?
-    var showBreakpoint: (() -> Void)?
+    var rules = RuleActions()
     var original: (() -> Void)?
     var comparison: ResponseComparison?
     var comparisonParentSize: (() -> CGSize)?
@@ -195,119 +204,7 @@ struct TrafficInspector: View {
     private func requestBody(showHeader: Bool = true, showNote: Bool = true) -> some View {
         VStack(spacing: 0) {
             if showHeader { requestHeader }
-            if !readOnly {
-            HStack(spacing: 10) {
-                let input = Result { try ReplayInput(flow, hasSpool: bodies != nil) }
-                let editProblem = requestProblem(input, .edit)
-                let curlProblem = requestProblem(input, .curl)
-                if let edit {
-                    Button(action: edit) { Label("Edit & Resend…", systemImage: "arrow.uturn.forward") }
-                        .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.blue)))
-                        .disabled(editProblem != nil || !editEnabled || loadingRequest)
-                        .help(editProblem ?? "Open a copy of this request")
-                        .accessibilityIdentifier("edit-resend")
-                }
-                if let mock, anyAppMock != nil || executableMock != nil {
-                    Menu {
-                        if let anyAppMock {
-                            Button("This App…", action: mock)
-                            Button("Any App…", action: anyAppMock)
-                        } else {
-                            Button("Any App…", action: mock)
-                        }
-                        if let executableMock {
-                            Button("This Executable…", action: executableMock)
-                        }
-                    } label: {
-                        Label("Mock This Response…", systemImage: "theatermasks")
-                    } primaryAction: {
-                        mock()
-                    }
-                    .fixedSize()
-                    .disabled(mockProblem != nil)
-                    .help(mockProblem ?? "Choose which apps the mock applies to")
-                } else if let mock {
-                    Button(action: mock) { Label("Mock This Response…", systemImage: "theatermasks") }
-                        .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
-                        .disabled(mockProblem != nil)
-                        .help(mockProblem ?? "Edit an inline response for this capture")
-                }
-                if let showBreakpoint {
-                    Button(action: showBreakpoint) { Label("Open Pause", systemImage: "pause.circle.fill") }
-                        .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
-                }
-                let hasBreakpointActions = showBreakpoint == nil && (seedBreakpoint != nil ||
-                    seedAnyAppRequestBreakpoint != nil || seedAnyAppResponseBreakpoint != nil)
-                if hasBreakpointActions || createRewrite != nil || createSimulation != nil {
-                    Menu {
-                        if hasBreakpointActions {
-                            if let seedBreakpoint {
-                                Button("Break on Request…") { seedBreakpoint(.request) }
-                                Button("Break on Response…") { seedBreakpoint(.response) }
-                            }
-                            if let seedAnyAppRequestBreakpoint {
-                                Button("Break on Request for Any App…", action: seedAnyAppRequestBreakpoint)
-                            }
-                            if let seedAnyAppResponseBreakpoint {
-                                Button("Break on Response for Any App…", action: seedAnyAppResponseBreakpoint)
-                            }
-                            if let seedExecutableRequestBreakpoint {
-                                Button("Break on Request for This Executable…", action: seedExecutableRequestBreakpoint)
-                            }
-                            if let seedExecutableResponseBreakpoint {
-                                Button("Break on Response for This Executable…", action: seedExecutableResponseBreakpoint)
-                            }
-                        }
-                        if let createRewrite {
-                            Button("Create Rewrite Rule…", action: createRewrite)
-                        }
-                        if let createSimulation {
-                            Button("Simulate Network…", action: createSimulation)
-                        }
-                    } label: {
-                        if createRewrite == nil && createSimulation == nil { Label("Breakpoints", systemImage: "pause.circle") }
-                        else { Label("Rules", systemImage: "list.bullet.rectangle") }
-                    }
-                    .fixedSize()
-                    .accessibilityIdentifier(hasBreakpointActions ? "breakpoint-menu" : "inspector-rules-menu")
-                }
-                if let copyRequest {
-                Button(action: copyRequest) { Label("Copy as cURL", systemImage: "terminal") }
-                .buttonStyle(FlatButtonStyle())
-                .disabled(curlProblem != nil || loadingRequest)
-                .accessibilityIdentifier("copy-as-curl")
-                .help(curlProblem ?? "Copy a command including captured authorization headers and cookies. Copying sends no traffic.")
-                }
-                if showNote { noteLine?.button }
-                if loadingRequest {
-                    ProgressView().controlSize(.small).accessibilityLabel("Verifying request body")
-                } else if let reason = curlProblem {
-                    Text(reason).foregroundStyle(Theme.tertiary)
-                        .textSelection(.enabled)
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        Label("cURL includes authorization and cookies", systemImage: "exclamationmark.shield")
-                            .labelStyle(FlatLabelStyle())
-                            .fixedSize()
-                        Image(systemName: "exclamationmark.shield")
-                            .help("cURL includes authorization and cookies")
-                            .accessibilityLabel("cURL includes authorization and cookies")
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.tertiary)
-                }
-                Spacer(minLength: 0)
-                if flow.replayOf != nil, comparison == nil {
-                    replayActions
-                } else if flow.replayOf == nil, flow.isLocallySent {
-                    tag("Sent from Mitten", ink: Theme.liveInk, fill: Theme.live)
-                }
-            }
-            .font(Theme.control)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 8)
-            .background(Theme.chrome)
-            }
+            if !readOnly { actionBar(showNote: showNote) }
             if comparison != nil {
                 replayActions
                     .font(Theme.control)
@@ -334,86 +231,13 @@ struct TrafficInspector: View {
                     .background(Theme.chrome)
                     .accessibilityIdentifier("request-streamed")
             }
-            if flow.ruleDecisions != nil || flow.rewriteEvidence != nil {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let request = flow.ruleDecisions?.request { ruleDetail(request) }
-                    if let response = flow.ruleDecisions?.response { ruleDetail(response) }
-                    if let simulation = flow.simulationEvidence {
-                        Text("Recorded settings · \(simulation.settingsTitle)")
-                            .font(Theme.meta)
-                            .foregroundStyle(Theme.secondary)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("recorded-network-simulation")
-                        if let attempt = simulation.attemptTitle(flow.simulationAttempt) {
-                            Text(attempt)
-                                .font(Theme.meta.weight(.medium))
-                                .foregroundStyle(Theme.ink)
-                                .textSelection(.enabled)
-                                .accessibilityIdentifier("recorded-simulation-attempt")
-                                .help(NetworkSimulation.attemptResetNote)
-                                .accessibilityHint(NetworkSimulation.attemptResetNote)
-                        }
-                    }
-                    if let evidence = flow.rewriteEvidence { RewriteEvidenceView(evidence: evidence) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
-                .background(Theme.chrome)
-                .accessibilityIdentifier("rule-decisions")
-            }
+            if flow.ruleDecisions != nil || flow.rewriteEvidence != nil { decisionDetail }
             if !readOnly, GraphQLHTTP.recognizes(flow) {
                 GraphQLHTTPInspector(job: .init(flow: flow, spool: bodies, availability: completeBodies),
                                      showingContent: showingContent, isCurrent: graphQLIsCurrent)
             }
             Theme.divider.frame(height: 1).accessibilityHidden(true)
-
-            GeometryReader { geometry in
-                let paneWidth = (geometry.size.width - 1) / 2
-                HStack(spacing: 0) {
-                    MessagePane(title: "Request", flowID: flow.id, side: .request, message: flow.request, pending: flow.isPending,
-                                showingContent: showingContent, presentationID: presentationID,
-                                bodyIsCurrent: { bodyIsCurrent(.request, flow.request) },
-                                diskBodyIsCurrent: diskBodyIsCurrent,
-                                observeReadInvalidation: observeReadInvalidation, removeReadObserver: removeReadObserver,
-                                compactHeader: geometry.size.width < 735,
-                                preferredTab: requestTab ?? $savedRequestTab,
-                                showParcelClue: showParcelClue,
-                                multipartType: flow.importedFromHAR ? nil : MultipartForm.RequestType(flow.request),
-                                multipartCanWait: live && flow.error == nil && !flow.interrupted
-                                    && (completeBodies == .kept || (flow.isLocallySent && flow.isPending)),
-                                multipartIsCurrent: multipartIsCurrent,
-                                arriving: live && flow.request.body == nil && flow.request.stored == nil && flow.error == nil && !flow.interrupted,
-                                completeBodies: completeBodies, bodies: bodies,
-                                save: saveBody.map { save in { save(.request) } }, saving: savingBody,
-                                searchMatch: requestSearchMatch, bodySearchTerms: bodySearchTerms,
-                                traceValue: activeTrace, traceDestination: destination)
-                        .frame(width: paneWidth)
-                    Rectangle().fill(Theme.divider).frame(width: 1)
-                    MessagePane(title: flow.ruleDecisions == nil && flow.mocked == true ? "Response · Mocked" : "Response",
-                                flowID: flow.id, side: .response,
-                                message: flow.response, pending: flow.isPending,
-                                showingContent: showingContent, presentationID: presentationID,
-                                fieldSearchIsCurrent: fieldSearchIsCurrent,
-                                bodyIsCurrent: { bodyIsCurrent(.response, flow.response) },
-                                diskBodyIsCurrent: diskBodyIsCurrent,
-                                observeReadInvalidation: observeReadInvalidation, removeReadObserver: removeReadObserver,
-                                compactHeader: geometry.size.width < 735,
-                                preferredTab: responseTab ?? $savedResponseTab,
-                                arriving: live && flow.isPending && flow.response.stored == nil,
-                                completeBodies: completeBodies, bodies: bodies,
-                                save: saveBody.map { save in { save(.response) } }, saving: savingBody,
-                                error: flow.error ?? (flow.missingHARResponse ? "No response was recorded in the HAR."
-                                    : flow.interrupted ? "Capture stopped before the response arrived." : nil),
-                                searchMatch: responseSearchMatch, bodySearchTerms: bodySearchTerms,
-                                traceValue: activeTrace, traceDestination: destination,
-                                streamInspection: !readOnly && flow.webSocket == nil,
-                                streamHistory: readOnly ? nil : streamHistory,
-                                streamSelectionRevision: streamSelectionRevision,
-                                streamReadIsCurrent: streamReadIsCurrent)
-                        .frame(width: paneWidth)
-                }
-            }
+            messagePanes
         }
         .foregroundStyle(Theme.ink)
         .background(Theme.inspector)
@@ -433,6 +257,189 @@ struct TrafficInspector: View {
             }
         }
         #endif
+    }
+
+    private func actionBar(showNote: Bool) -> some View {
+        let input = Result { try ReplayInput(flow, hasSpool: bodies != nil) }
+        let editProblem = requestProblem(input, .edit)
+        let curlProblem = requestProblem(input, .curl)
+        return HStack(spacing: 10) {
+            if let edit {
+                Button(action: edit) { Label("Edit & Resend…", systemImage: "arrow.uturn.forward") }
+                    .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.blue)))
+                    .disabled(editProblem != nil || !editEnabled || loadingRequest)
+                    .help(editProblem ?? "Open a copy of this request")
+                    .accessibilityIdentifier("edit-resend")
+            }
+            mockButton
+            if let showBreakpoint = rules.showBreakpoint {
+                Button(action: showBreakpoint) { Label("Open Pause", systemImage: "pause.circle.fill") }
+                    .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
+            }
+            rulesMenu
+            if let copyRequest {
+                Button(action: copyRequest) { Label("Copy as cURL", systemImage: "terminal") }
+                    .buttonStyle(FlatButtonStyle())
+                    .disabled(curlProblem != nil || loadingRequest)
+                    .accessibilityIdentifier("copy-as-curl")
+                    .help(curlProblem ?? "Copy a command including captured authorization headers and cookies. Copying sends no traffic.")
+            }
+            if showNote { noteLine?.button }
+            if loadingRequest {
+                ProgressView().controlSize(.small).accessibilityLabel("Verifying request body")
+            } else if let reason = curlProblem {
+                Text(reason).foregroundStyle(Theme.tertiary)
+                    .textSelection(.enabled)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    Label("cURL includes authorization and cookies", systemImage: "exclamationmark.shield")
+                        .labelStyle(FlatLabelStyle())
+                        .fixedSize()
+                    Image(systemName: "exclamationmark.shield")
+                        .help("cURL includes authorization and cookies")
+                        .accessibilityLabel("cURL includes authorization and cookies")
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.tertiary)
+            }
+            Spacer(minLength: 0)
+            if flow.replayOf != nil, comparison == nil {
+                replayActions
+            } else if flow.replayOf == nil, flow.isLocallySent {
+                tag("Sent from Mitten", ink: Theme.liveInk, fill: Theme.live)
+            }
+        }
+        .font(Theme.control)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+        .background(Theme.chrome)
+    }
+
+    @ViewBuilder private var mockButton: some View {
+        if let mock = rules.mock, rules.anyAppMock != nil || rules.executableMock != nil {
+            Menu {
+                if let anyAppMock = rules.anyAppMock {
+                    Button("This App…", action: mock)
+                    Button("Any App…", action: anyAppMock)
+                } else {
+                    Button("Any App…", action: mock)
+                }
+                if let executableMock = rules.executableMock {
+                    Button("This Executable…", action: executableMock)
+                }
+            } label: {
+                Label("Mock This Response…", systemImage: "theatermasks")
+            } primaryAction: {
+                mock()
+            }
+            .fixedSize()
+            .disabled(rules.mockProblem != nil)
+            .help(rules.mockProblem ?? "Choose which apps the mock applies to")
+        } else if let mock = rules.mock {
+            Button(action: mock) { Label("Mock This Response…", systemImage: "theatermasks") }
+                .buttonStyle(FlatButtonStyle(kind: .tinted(Theme.purple)))
+                .disabled(rules.mockProblem != nil)
+                .help(rules.mockProblem ?? "Edit an inline response for this capture")
+        }
+    }
+
+    @ViewBuilder private var rulesMenu: some View {
+        let breakpoints = rules.showBreakpoint == nil ? rules.breakpoints : []
+        if !breakpoints.isEmpty || rules.createRewrite != nil || rules.createSimulation != nil {
+            Menu {
+                ForEach(breakpoints) { Button($0.title, action: $0.open) }
+                if let createRewrite = rules.createRewrite {
+                    Button("Create Rewrite Rule…", action: createRewrite)
+                }
+                if let createSimulation = rules.createSimulation {
+                    Button("Simulate Network…", action: createSimulation)
+                }
+            } label: {
+                if rules.createRewrite == nil && rules.createSimulation == nil { Label("Breakpoints", systemImage: "pause.circle") }
+                else { Label("Rules", systemImage: "list.bullet.rectangle") }
+            }
+            .fixedSize()
+            .accessibilityIdentifier(breakpoints.isEmpty ? "inspector-rules-menu" : "breakpoint-menu")
+        }
+    }
+
+    private var decisionDetail: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let request = flow.ruleDecisions?.request { ruleDetail(request) }
+            if let response = flow.ruleDecisions?.response { ruleDetail(response) }
+            if let simulation = flow.simulationEvidence {
+                Text("Recorded settings · \(simulation.settingsTitle)")
+                    .font(Theme.meta)
+                    .foregroundStyle(Theme.secondary)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("recorded-network-simulation")
+                if let attempt = simulation.attemptTitle(flow.simulationAttempt) {
+                    Text(attempt)
+                        .font(Theme.meta.weight(.medium))
+                        .foregroundStyle(Theme.ink)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("recorded-simulation-attempt")
+                        .help(NetworkSimulation.attemptResetNote)
+                        .accessibilityHint(NetworkSimulation.attemptResetNote)
+                }
+            }
+            if let evidence = flow.rewriteEvidence { RewriteEvidenceView(evidence: evidence) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+        .background(Theme.chrome)
+        .accessibilityIdentifier("rule-decisions")
+    }
+
+    /// The request and response, side by side.
+    private var messagePanes: some View {
+        GeometryReader { geometry in
+            let paneWidth = (geometry.size.width - 1) / 2
+            HStack(spacing: 0) {
+                MessagePane(title: "Request", flowID: flow.id, side: .request, message: flow.request, pending: flow.isPending,
+                            showingContent: showingContent, presentationID: presentationID,
+                            bodyIsCurrent: { bodyIsCurrent(.request, flow.request) },
+                            diskBodyIsCurrent: diskBodyIsCurrent,
+                            observeReadInvalidation: observeReadInvalidation, removeReadObserver: removeReadObserver,
+                            compactHeader: geometry.size.width < 735,
+                            preferredTab: requestTab ?? $savedRequestTab,
+                            showParcelClue: showParcelClue,
+                            multipartType: flow.importedFromHAR ? nil : MultipartForm.RequestType(flow.request),
+                            multipartCanWait: live && flow.error == nil && !flow.interrupted
+                                && (completeBodies == .kept || (flow.isLocallySent && flow.isPending)),
+                            multipartIsCurrent: multipartIsCurrent,
+                            arriving: live && flow.request.body == nil && flow.request.stored == nil && flow.error == nil && !flow.interrupted,
+                            completeBodies: completeBodies, bodies: bodies,
+                            save: saveBody.map { save in { save(.request) } }, saving: savingBody,
+                            searchMatch: requestSearchMatch, bodySearchTerms: bodySearchTerms,
+                            traceValue: activeTrace, traceDestination: destination)
+                    .frame(width: paneWidth)
+                Rectangle().fill(Theme.divider).frame(width: 1)
+                MessagePane(title: flow.ruleDecisions == nil && flow.mocked == true ? "Response · Mocked" : "Response",
+                            flowID: flow.id, side: .response,
+                            message: flow.response, pending: flow.isPending,
+                            showingContent: showingContent, presentationID: presentationID,
+                            fieldSearchIsCurrent: fieldSearchIsCurrent,
+                            bodyIsCurrent: { bodyIsCurrent(.response, flow.response) },
+                            diskBodyIsCurrent: diskBodyIsCurrent,
+                            observeReadInvalidation: observeReadInvalidation, removeReadObserver: removeReadObserver,
+                            compactHeader: geometry.size.width < 735,
+                            preferredTab: responseTab ?? $savedResponseTab,
+                            arriving: live && flow.isPending && flow.response.stored == nil,
+                            completeBodies: completeBodies, bodies: bodies,
+                            save: saveBody.map { save in { save(.response) } }, saving: savingBody,
+                            error: flow.error ?? (flow.missingHARResponse ? "No response was recorded in the HAR."
+                                : flow.interrupted ? "Capture stopped before the response arrived." : nil),
+                            searchMatch: responseSearchMatch, bodySearchTerms: bodySearchTerms,
+                            traceValue: activeTrace, traceDestination: destination,
+                            streamInspection: !readOnly && flow.webSocket == nil,
+                            streamHistory: readOnly ? nil : streamHistory,
+                            streamSelectionRevision: streamSelectionRevision,
+                            streamReadIsCurrent: streamReadIsCurrent)
+                    .frame(width: paneWidth)
+            }
+        }
     }
 
     private func ruleDetail(_ decision: RuleDecision) -> some View {

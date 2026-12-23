@@ -35,7 +35,7 @@ class RuntimePinTests(unittest.TestCase):
         mitmproxy, rs = LOCK["mitmproxy"], LOCK["mitmproxy_rs"]
         for path, literal in (
             ("Mitten/Capture/Runtime.swift", f'private static let engineVersion = "{mitmproxy}"'),
-            ("Mitten/Capture/CaptureSession.swift", f"does not have mitmproxy_rs {rs}."),
+            ("Mitten/Capture/CaptureSession+Issues.swift", f"does not have mitmproxy_rs {rs}."),
             ("Engine/mitten_all_apps.py", f'rs_version not in (None, "{rs}")'),
             ("Scripts/prepare-replacement-engine.py", f"with mitmproxy_rs {rs}'"),
             ("Fixtures/orbstack-clojure/run.py", f'"Mitmproxy: {mitmproxy} binary"'),

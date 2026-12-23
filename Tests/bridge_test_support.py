@@ -66,6 +66,14 @@ def patch_engine(bridge, name, new=DEFAULT, **kwargs):
         yield new
 
 
+def with_state(bridge, flow, **fields):
+    """The flow, with decisions that an earlier hook would have made."""
+    state = bridge.flow_state(flow)
+    for name, value in fields.items():
+        setattr(state, name, value)
+    return flow
+
+
 def record_sends(addon, optional=False):
     """Replace the addon's send with a recorder and return the list of (kind, fields) it appends to.
 

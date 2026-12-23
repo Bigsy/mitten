@@ -291,7 +291,7 @@ class WebSocketBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.addon.clients["client"].hidden = True
         self.addon.websocket_start(self.flow)
         self.addon.clients["client"].hidden = False
-        self.flow.metadata["mitten_refused"] = True
+        bridge.flow_state(self.flow).refused = True
         self.addon.websocket_start(self.flow)
         self.addon.websocket_end(self.flow)
         self.assertFalse(self.events)

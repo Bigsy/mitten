@@ -18,6 +18,7 @@ try:
     from mitten_all_apps import AllAppsBridge
     from mitten_bridge import ClientState
     from mitten_common import CommandError
+    from mitten_flow_state import flow_state
     from mitten_policy import Policy
     from mitten_simulation_transport import AdmissionHook, install_simulation_transport
 finally:
@@ -104,14 +105,14 @@ class ConditionHooksTests(unittest.TestCase):
         flow.request.raw_content = raw
         self.addon.request(flow)
         self.assertEqual(flow.response.status_code, 201)
-        self.assertNotIn("_mitten_condition_evidence", vars(flow))
+        self.assertIsNone(flow_state(flow).condition_evidence)
 
     def test_response_only_breakpoint_uses_complete_original_request(self):
         chosen = rule({"break": ["response"]}, condition_set=conditions(JSON_CONDITION))
         self.publish(chosen)
         flow = self.flow()
         self.admit(flow)
-        self.assertEqual(flow.metadata["mitten_breakpoint"][0].id, chosen["id"])
+        self.assertEqual(flow_state(flow).breakpoint[0].id, chosen["id"])
         flow.request.raw_content = b'{"operationName":"Changed"}'
         flow.response = http.Response.make(200, b"fixture")
         self.assertEqual(self.addon.hold_phases(flow), {"response"})
@@ -126,10 +127,10 @@ class ConditionHooksTests(unittest.TestCase):
         flow.request.raw_content = None
         self.publish(rule({"break": ["response"]}, condition_set=conditions(negative)))
         self.addon.requestheaders(flow)
-        self.assertNotIn("mitten_early_response_rule", flow.metadata)
+        self.assertIsNone(flow_state(flow).early_response_rule)
         flow.response = http.Response.make(200, b"fixture")
         self.addon.response(flow)
-        self.assertNotIn("mitten_breakpoint", flow.metadata)
+        self.assertIsNone(flow_state(flow).breakpoint)
         chosen = rule({"break": ["response"]}, condition_set=conditions(negative, HEADER_CONDITION, mode="any"))
         self.publish(chosen)
         flow = self.flow()
@@ -138,7 +139,7 @@ class ConditionHooksTests(unittest.TestCase):
         self.addon.requestheaders(flow)
         flow.response = http.Response.make(200, b"fixture")
         self.addon.response(flow)
-        self.assertEqual(flow.metadata["mitten_breakpoint"][0].id, chosen["id"])
+        self.assertEqual(flow_state(flow).breakpoint[0].id, chosen["id"])
 
     def test_retired_deferred_selection_never_switches_to_new_fallback(self):
         chosen = mock(201, condition_set=conditions(JSON_CONDITION))
@@ -147,7 +148,7 @@ class ConditionHooksTests(unittest.TestCase):
         flow = self.flow()
         flow.request.raw_content = None
         self.addon.requestheaders(flow)
-        self.assertIn("_mitten_deferred_generation", vars(flow))
+        self.assertIsNotNone(flow_state(flow).deferred_generation)
         self.publish(dict(chosen, conditions=conditions(dict(JSON_CONDITION, value="Changed"))), fallback)
         flow.request.raw_content = BODY
         self.addon.request(flow)
@@ -179,14 +180,14 @@ class ConditionHooksTests(unittest.TestCase):
         self.addon.request(first)
         self.assertEqual(self.addon.simulation_attempts[chosen["id"]], 1)
         active = self.addon.simulations[first.id]
-        self.assertNotIn("_mitten_condition_evidence", vars(first))
+        self.assertIsNone(flow_state(first).condition_evidence)
         self.assertEqual(list(active.condition_results.values()), [True])
         self.publish(chosen)
         self.assertFalse(active.transport.cancelled)
         second = self.flow()
         self.admit(second)
         self.assertNotIn(second.id, self.addon.simulations)
-        self.assertEqual(second.metadata["mitten_rule_decision"]["outcome"], "passedThrough")
+        self.assertEqual(flow_state(second).rule_decision["outcome"], "passedThrough")
         self.publish(dict(chosen, conditions=conditions(dict(JSON_CONDITION, value="Changed"))))
         self.assertTrue(active.transport.cancelled)
         self.assertEqual(self.addon.simulation_attempts[chosen["id"]], 0)
@@ -205,7 +206,7 @@ class ConditionHooksTests(unittest.TestCase):
         self.addon.requestheaders(flow)
         self.assertIn(flow.id, self.addon.simulations)
         self.assertTrue(self.addon.simulations[flow.id].at_headers)
-        self.assertNotIn("_mitten_deferred_generation", vars(flow))
+        self.assertIsNone(flow_state(flow).deferred_generation)
 
     def test_mixed_body_and_header_candidates_keep_compatible_simulation_fallback(self):
         pending = mock(201, condition_set=conditions(JSON_CONDITION))
@@ -220,7 +221,7 @@ class ConditionHooksTests(unittest.TestCase):
         self.assertEqual(active.rule.id, fallback["id"])
         self.assertEqual(self.addon.simulation_attempts[fallback["id"]], 1)
         self.assertEqual(set(active.condition_results.values()), {True, False})
-        self.assertNotIn("mitten_early_response_rule", flow.metadata)
+        self.assertIsNone(flow_state(flow).early_response_rule)
         self.publish(fallback, pending, response)
         self.assertFalse(active.transport.cancelled)
 
@@ -234,8 +235,8 @@ class ConditionHooksTests(unittest.TestCase):
         self.assertEqual(flow.request.first_line_format, "absolute")
         flow.request.raw_content = None
         self.addon.requestheaders(flow)
-        self.assertTrue(flow.metadata["mitten_hidden"])
-        self.assertIn("_mitten_deferred_generation", vars(flow))
+        self.assertTrue(flow_state(flow).hidden)
+        self.assertIsNotNone(flow_state(flow).deferred_generation)
         self.publish(mock(404))
         flow.request.raw_content = BODY
         self.addon.request(flow)
