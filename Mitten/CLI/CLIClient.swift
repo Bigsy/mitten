@@ -137,7 +137,7 @@ enum CLIClient {
         let command = Command(arguments)
         return run(arguments, grantFromEnvironment: grantFromEnvironment, readGrant: readGrant,
                    call: { request, grant, budget in
-                       if command?.doctor == true {
+                       if command?.isDoctor == true {
                            return try CLITransport.call(request, grant: grant, validateReply: CLIDoctor.validateWireReply)
                        }
                        if command?.request.action == "flowExplain" {
@@ -168,251 +168,267 @@ enum CLIClient {
             guard let command = Command(arguments) else {
                 throw Failure(2, "Invalid arguments. See mitten --help.")
             }
-            guard let path = command.grantPath ?? grantFromEnvironment, !path.isEmpty else {
-                if command.setupPlan != nil || command.request.action == "clientCheck" {
-                    throw Failure(3, "Share Client Setup from CLI Access in Mitten and supply the grant path with --grant or MITTEN_GRANT.")
-                }
-                throw Failure(3, command.doctor
-                              ? "Open Capture → CLI Access… in Mitten and supply the grant path with --grant or MITTEN_GRANT."
-                              : "Supply a grant file with --grant or MITTEN_GRANT.")
-            }
-            let grant: String
-            do { grant = try readGrant(path) }
-            catch {
-                throw Failure(3, command.doctor
-                              ? "The grant file is missing or invalid. Request a fresh grant path from CLI Access in Mitten."
-                              : "The grant file could not be read or validated.")
-            }
-
-            if command.setupPlan != nil || command.request.action == "clientCheck" {
-                let reply: CLISetupReply
-                do {
-                    reply = try callSetup(command.request, grant)
-                    try CLISetupWire.validate(reply, for: command.request)
-                } catch is CLISetupWire.InvalidMessage {
-                    throw Failure.incompatible
-                } catch CLITransport.Failure.invalidMessage {
-                    throw Failure.incompatible
-                } catch CLITransport.Failure.wrongGrantKind {
-                    throw Failure.standardGrantRequired
-                } catch {
-                    throw Failure(4, "Mitten CLI is unavailable or the grant was revoked.")
-                }
-                if reply.error == "denied", command.request.action == "clientCheck" {
-                    throw Failure(5, "Check the most recent observed run ID and its Client Setup permission in Mitten.")
-                }
-                if let error = reply.error { throw Failure.setupServer(error) }
-                guard let scope = reply.scope, let receipt = reply.clientSetup else { throw Failure.incompatible }
-                if let check = reply.clientCheck {
-                    try write(jsonLine(CLIClientCheckOutput(scope: scope, receipt: receipt, check: check)))
-                    return 0
-                }
-                guard let plan = command.setupPlan else { throw Failure.incompatible }
-                if let run = command.clientRun {
-                    let result = try run.execute(scope: scope, receipt: receipt, request: command.request,
-                                                 grant: grant, grantPath: path)
-                    try write(jsonLine(result))
-                    return result.completed ? 0 : 8
-                }
-                try write(jsonLine(plan.output(scope: scope, receipt: receipt)))
-                return 0
-            }
-
+            let (path, grant) = try loadGrant(for: command, fromEnvironment: grantFromEnvironment, read: readGrant)
+            let request = command.request
             func send(_ request: CLIRequest, budget: Duration?) throws -> CLIReply {
-                let reply: CLIReply
-                do { reply = try call(request, grant, budget) }
-                catch is CLIDoctor.InvalidReply { throw Failure.incompatible }
-                catch is CLIExplain.InvalidReply { throw Failure.incompatible }
-                catch CLITransport.Failure.invalidMessage where command.doctor || command.request.flag != nil || request.action == "flowExplain" { throw Failure.incompatible }
-                catch CLITransport.Failure.wrongGrantKind { throw Failure.standardGrantRequired }
-                catch let failure as Failure { throw failure }
-                catch {
-                    throw Failure(4, command.doctor
-                                  ? "Mitten CLI is unavailable or the grant was revoked. Check the issuing app is running and CLI Access is still active."
-                                  : "Mitten CLI is unavailable or the grant was revoked.")
-                }
-                guard reply.version == request.version else { throw Failure.incompatible }
-                // Optional evidence must never pass through an unrelated encoder,
-                // including errors and commands that poll or submit operations.
-                guard reply.explanation == nil || (request.action == "flowExplain" && reply.error == nil) else {
-                    throw Failure.incompatible
-                }
-                if request.action == "flowExplain" {
-                    do { try CLIExplain.validate(reply, id: request.ids[0]) }
-                    catch { throw Failure.incompatible }
-                }
-                // An error and a receipt cannot both describe the same submission.
-                guard reply.offer == nil || (request.action == "offer" && reply.error == nil) else {
-                    throw Failure.incompatible
-                }
-                if command.doctor {
-                    do { try CLIDoctor.validate(reply, id: request.ids.first) }
-                    catch { throw Failure.incompatible }
-                }
-                if let error = reply.error {
-                    if request.action == "flowExplain" {
-                        switch error {
-                        case "denied", "expired", "staleSession", "notFound": throw Failure.server(error)
-                        default: throw Failure.incompatible
-                        }
-                    }
-                    if request.flag != nil {
-                        guard reply.scope == nil, reply.rows.isEmpty, reply.cursor == nil, reply.value == nil,
-                              !reply.truncated, reply.operation == nil, reply.run == nil else { throw Failure.incompatible }
-                    }
-                    if command.doctor {
-                        switch error {
-                        case "denied":
-                            throw Failure(5, request.ids.isEmpty
-                                          ? "The grant does not allow this access. Check CLI Access in Mitten."
-                                          : "Flow reads are unavailable for this grant type or capture state. Run mitten doctor without an ID or check CLI Access in Mitten.")
-                        case "notFound":
-                            throw Failure(8, "The requested alias is unavailable or evicted. Check the current grant and use flows list for its shared aliases.")
-                        case "expired", "staleSession", "unsupportedVersion": throw Failure.server(error)
-                        default: throw Failure.incompatible
-                        }
-                    }
-                    if command.captureAction != nil { throw Failure.captureServer(error) }
-                    // A v1 app predating marked runs rejects these locally valid actions.
-                    if command.runAction != nil && error == "invalidRequest" { throw Failure.runUnsupported }
-                    if request.filterAction != nil && error == "invalidRequest" {
-                        throw request.flag == nil ? Failure.filtersUnsupported : Failure.flagsUnsupported
-                    }
-                    if request.action == "offer" {
-                        guard reply.scope == nil, reply.rows.isEmpty, reply.cursor == nil, reply.value == nil,
-                              !reply.truncated, reply.operation == nil, reply.run == nil else {
-                            throw Failure.incompatible
-                        }
-                        if error == "invalidRequest" { throw Failure.offerUnsupported }
-                        if error == "unsupportedVersion" {
-                            throw Failure(7, "The running app does not support this CLI protocol version.")
-                        }
-                    }
-                    throw Failure.server(error)
-                }
-                if command.runAction == nil, reply.run != nil { throw Failure.incompatible }
-                if command.captureAction == nil, reply.operation != nil { throw Failure.incompatible }
-                if request.filterAction != nil {
-                    guard reply.value == nil, reply.scope?.runOrigin == nil, reply.rows.allSatisfy(request.matches) else {
-                        throw Failure.incompatible
-                    }
-                }
-                if request.flag != nil { try validateFlagReply(reply, for: request) }
-                return reply
+                try reply(to: request, for: command) { try call(request, grant, budget) }
             }
 
-            var request = command.request
-            if command.doctor {
-                let reply = try send(request, budget: nil)
-                var output = CLIDoctor.explain(reply)
-                if let plan = command.clientPlan {
-                    guard let scope = output.scope else { throw Failure.incompatible }
-                    guard plan.matches(scope) else {
-                        throw Failure(5, "The origin is outside the shared host or marked project origin. Check CLI Access in Mitten.")
-                    }
-                    output.clientPlan = plan.output(scope: scope, row: output.rows.first)
-                }
-                try write(jsonLine(output))
-                return 0
-            }
-            if request.action == "offer" {
-                request.operationID = UUID().uuidString
-                let reply: CLIReply
-                do { reply = try send(request, budget: nil) }
-                catch let failure as Failure {
-                    if failure.code == 4 || failure == .incompatible {
-                        throw Failure.unknownOffer(failure.code)
-                    }
-                    throw failure
-                }
-                guard let receipt = reply.offer, parseUUID(receipt.id) == parseUUID(request.operationID),
-                      receipt.state == "offered", reply.rows.isEmpty, reply.cursor == nil, reply.value == nil,
-                      !reply.truncated, reply.run == nil, reply.operation == nil,
-                      let scope = reply.scope, validID(scope.session), (0...300).contains(scope.expiresIn),
-                      AppIdentity.domainKey(scope.host) == scope.host,
-                      scope.field == nil || scope.field == "error",
-                      scope.tlsFailure == nil || ["clientTLS", "serverTLS"].contains(scope.tlsFailure!),
-                      ["live", "paused", "offline"].contains(scope.state),
-                      ["allApps", "proxyListener", "project", "parcel"].contains(scope.mode),
-                      (scope.mode == "parcel") == (scope.state == "offline"),
-                      scope.captureControl != true || (scope.supportsCaptureControl && scope.runOrigin == nil) else {
-                    throw Failure.unknownOffer(7)
-                }
-                if let origin = scope.runOrigin {
-                    guard scope.mode == "project", scope.host == "127.0.0.1", scope.field == nil,
-                          scope.tlsFailure == nil, scope.hostInspectionActive == nil,
-                          let port = UInt16(origin.dropFirst("https://127.0.0.1:".count)), port > 0,
-                          origin == "https://127.0.0.1:\(port)" else { throw Failure.unknownOffer(7) }
-                }
-                try write(jsonLine(reply))
-                return 0
-            }
-            if let captureAction = command.captureAction {
-                let reply = try captureReply(for: captureAction, request: request, send: send, now: now, sleep: sleep)
-                try write(jsonLine(reply))
-                return 0
-            }
-            if let runAction = command.runAction {
-                let reply = try runReply(for: runAction, request: request, send: send, now: now, sleep: sleep)
-                try write(jsonLine(reply))
-                return 0
-            }
-            if case .wait(let seconds) = command.flowPolling {
-                let reply = try waitForFlow(request, seconds: seconds, send: send, now: now, sleep: sleep)
-                try write(jsonLine(reply))
-                return 0
-            }
-            guard case .watch(let timeout) = command.flowPolling else {
+            switch command.action {
+            case .clientCheck:
+                let setup = try setupReply(to: request) { try callSetup(request, grant) }
+                guard let check = setup.check else { throw Failure.incompatible }
+                try write(jsonLine(CLIClientCheckOutput(scope: setup.scope, receipt: setup.receipt, check: check)))
+            case .clientSetup(let plan):
+                let setup = try setupReply(to: request) { try callSetup(request, grant) }
+                try write(jsonLine(plan.output(scope: setup.scope, receipt: setup.receipt)))
+            case .clientRun(let run):
+                let setup = try setupReply(to: request) { try callSetup(request, grant) }
+                let result = try run.execute(scope: setup.scope, receipt: setup.receipt, request: request,
+                                             grant: grant, grantPath: path)
+                try write(jsonLine(result))
+                return result.completed ? 0 : 8
+            case .doctor(let plan):
+                try write(jsonLine(diagnosis(send(request, budget: nil), plan: plan)))
+            case .offer:
+                try write(jsonLine(offerReply(to: request, send: send)))
+            case .capture(let action):
+                try write(jsonLine(captureReply(for: action, request: request, send: send, now: now, sleep: sleep)))
+            case .run(let action):
+                try write(jsonLine(runReply(for: action, request: request, send: send, now: now, sleep: sleep)))
+            case .wait(let seconds):
+                try write(jsonLine(waitForFlow(request, seconds: seconds, send: send, now: now, sleep: sleep)))
+            case .watch(let seconds):
+                try watch(request, seconds: seconds, send: send, write: write, now: now, sleep: sleep)
+            case .read:
                 let reply = try send(request, budget: nil)
                 if request.action == "status", reply.scope?.captureControl == true, captureScope(reply) == nil {
                     throw Failure.incompatible
                 }
                 try write(jsonLine(reply))
-                return 0
             }
-
-            let ready = try send(request, budget: nil)
-            guard let cursor = ready.cursor, cursor >= 0, ready.rows.isEmpty else { throw Failure.incompatible }
-            try write(jsonLine(ready))
-            request.cursor = cursor
-            let deadline = now() + .seconds(timeout)
-            var scope = ready.scope
-            while true {
-                let remaining = now().duration(to: deadline)
-                guard remaining > .zero else {
-                    throw Failure(8, "Watch coverage is partial because the deadline passed before the final observation. Start a new watch.")
-                }
-                sleep(min(.milliseconds(500), remaining))
-                // Include the final interval, deciding coverage before the exchange
-                // or output can block. A delayed reply may carry an earlier snapshot;
-                // a late write cannot stand in for the final poll or authorise catch-up.
-                let finalObservation = now() >= deadline
-                let reply = try send(request, budget: nil)
-                guard let next = reply.cursor, let previous = request.cursor,
-                      next >= previous, reply.rows.isEmpty || next > previous else { throw Failure.incompatible }
-                if request.flag != nil {
-                    guard next - previous <= CLIReply.journalCapacity, reply.rows.count <= next - previous,
-                          let prior = scope, let current = reply.scope,
-                          current.session == prior.session, current.host == prior.host, current.mode == prior.mode,
-                          current.field == prior.field, current.captureControl == prior.captureControl else {
-                        throw Failure.incompatible
-                    }
-                }
-                request.cursor = next
-                let scopeChanged = reply.scope?.state != scope?.state || reply.scope?.tlsFailure != scope?.tlsFailure
-                    || reply.scope?.hostInspectionActive != scope?.hostInspectionActive
-                scope = reply.scope
-                if !reply.rows.isEmpty || scopeChanged { try write(jsonLine(reply)) }
-                // The final record must still be written successfully, even if its
-                // delivery extends past the observation window.
-                if finalObservation { return 0 }
-            }
+            return 0
         } catch let failure as Failure {
             diagnose("mitten: \(failure.message)\n")
             return failure.code
         } catch {
             diagnose("mitten: The CLI output could not be written.\n")
             return 8
+        }
+    }
+
+    private static func loadGrant(for command: Command, fromEnvironment: String?,
+                                  read: (String) throws -> String) throws -> (path: String, grant: String) {
+        guard let path = command.grantPath ?? fromEnvironment, !path.isEmpty else {
+            switch command.action {
+            case .clientCheck, .clientSetup, .clientRun:
+                throw Failure(3, "Share Client Setup from CLI Access in Mitten and supply the grant path with --grant or MITTEN_GRANT.")
+            case .doctor:
+                throw Failure(3, "Open Capture → CLI Access… in Mitten and supply the grant path with --grant or MITTEN_GRANT.")
+            default:
+                throw Failure(3, "Supply a grant file with --grant or MITTEN_GRANT.")
+            }
+        }
+        do { return (path, try read(path)) }
+        catch {
+            throw Failure(3, command.isDoctor
+                          ? "The grant file is missing or invalid. Request a fresh grant path from CLI Access in Mitten."
+                          : "The grant file could not be read or validated.")
+        }
+    }
+
+    private static func setupReply(to request: CLIRequest, call: () throws -> CLISetupReply) throws
+        -> (scope: CLIStatus, receipt: CLISetupReceipt, check: CLIClientCheck?) {
+        let reply: CLISetupReply
+        do {
+            reply = try call()
+            try CLISetupWire.validate(reply, for: request)
+        } catch is CLISetupWire.InvalidMessage {
+            throw Failure.incompatible
+        } catch CLITransport.Failure.invalidMessage {
+            throw Failure.incompatible
+        } catch CLITransport.Failure.wrongGrantKind {
+            throw Failure.standardGrantRequired
+        } catch {
+            throw Failure(4, "Mitten CLI is unavailable or the grant was revoked.")
+        }
+        if reply.error == "denied", request.action == "clientCheck" {
+            throw Failure(5, "Check the most recent observed run ID and its Client Setup permission in Mitten.")
+        }
+        if let error = reply.error { throw Failure.setupServer(error) }
+        guard let scope = reply.scope, let receipt = reply.clientSetup else { throw Failure.incompatible }
+        return (scope, receipt, reply.clientCheck)
+    }
+
+    /// Makes one exchange and checks that the reply fits the command before anything prints it.
+    private static func reply(to request: CLIRequest, for command: Command, call: () throws -> CLIReply) throws -> CLIReply {
+        let explains = request.action == "flowExplain"
+        let reply: CLIReply
+        do { reply = try call() }
+        catch is CLIDoctor.InvalidReply { throw Failure.incompatible }
+        catch is CLIExplain.InvalidReply { throw Failure.incompatible }
+        catch CLITransport.Failure.invalidMessage where command.isDoctor || request.flag != nil || explains { throw Failure.incompatible }
+        catch CLITransport.Failure.wrongGrantKind { throw Failure.standardGrantRequired }
+        catch let failure as Failure { throw failure }
+        catch {
+            throw Failure(4, command.isDoctor
+                          ? "Mitten CLI is unavailable or the grant was revoked. Check the issuing app is running and CLI Access is still active."
+                          : "Mitten CLI is unavailable or the grant was revoked.")
+        }
+        guard reply.version == request.version else { throw Failure.incompatible }
+        // Optional evidence must never pass through an unrelated encoder,
+        // including errors and commands that poll or submit operations.
+        guard reply.explanation == nil || (explains && reply.error == nil) else { throw Failure.incompatible }
+        if explains {
+            do { try CLIExplain.validate(reply, id: request.ids[0]) }
+            catch { throw Failure.incompatible }
+        }
+        // An error and a receipt cannot both describe the same submission.
+        guard reply.offer == nil || (request.action == "offer" && reply.error == nil) else {
+            throw Failure.incompatible
+        }
+        if command.isDoctor {
+            do { try CLIDoctor.validate(reply, id: request.ids.first) }
+            catch { throw Failure.incompatible }
+        }
+        if let error = reply.error { throw failure(error, in: reply, to: request, for: command.action) }
+        if case .run = command.action {} else if reply.run != nil { throw Failure.incompatible }
+        if case .capture = command.action {} else if reply.operation != nil { throw Failure.incompatible }
+        if request.filterAction != nil {
+            guard reply.value == nil, reply.scope?.runOrigin == nil, reply.rows.allSatisfy(request.matches) else {
+                throw Failure.incompatible
+            }
+        }
+        if request.flag != nil { try validateFlagReply(reply, for: request) }
+        return reply
+    }
+
+    /// What an error reply means to the command that received it.
+    private static func failure(_ error: String, in reply: CLIReply, to request: CLIRequest,
+                                for action: Command.Action) -> Failure {
+        if request.action == "flowExplain" {
+            switch error {
+            case "denied", "expired", "staleSession", "notFound": return .server(error)
+            default: return .incompatible
+            }
+        }
+        let carriesEvidence = reply.scope != nil || !reply.rows.isEmpty || reply.cursor != nil || reply.value != nil
+            || reply.truncated || reply.operation != nil || reply.run != nil
+        if request.flag != nil, carriesEvidence { return .incompatible }
+        switch action {
+        case .doctor:
+            switch error {
+            case "denied":
+                return Failure(5, request.ids.isEmpty
+                               ? "The grant does not allow this access. Check CLI Access in Mitten."
+                               : "Flow reads are unavailable for this grant type or capture state. Run mitten doctor without an ID or check CLI Access in Mitten.")
+            case "notFound":
+                return Failure(8, "The requested alias is unavailable or evicted. Check the current grant and use flows list for its shared aliases.")
+            case "expired", "staleSession", "unsupportedVersion": return .server(error)
+            default: return .incompatible
+            }
+        case .capture:
+            return .captureServer(error)
+        case .run where error == "invalidRequest":
+            // A v1 app predating marked runs rejects these locally valid actions.
+            return .runUnsupported
+        case .offer:
+            if carriesEvidence { return .incompatible }
+            switch error {
+            case "invalidRequest": return .offerUnsupported
+            case "unsupportedVersion": return Failure(7, "The running app does not support this CLI protocol version.")
+            default: return .server(error)
+            }
+        default:
+            if request.filterAction != nil, error == "invalidRequest" {
+                return request.flag == nil ? .filtersUnsupported : .flagsUnsupported
+            }
+            return .server(error)
+        }
+    }
+
+    private static func diagnosis(_ reply: CLIReply, plan: CLIClientPlan?) throws -> CLIDoctor.Output {
+        var output = CLIDoctor.explain(reply)
+        guard let plan else { return output }
+        guard let scope = output.scope else { throw Failure.incompatible }
+        guard plan.matches(scope) else {
+            throw Failure(5, "The origin is outside the shared host or marked project origin. Check CLI Access in Mitten.")
+        }
+        output.clientPlan = plan.output(scope: scope, row: output.rows.first)
+        return output
+    }
+
+    private static func offerReply(to request: CLIRequest,
+                                   send: (CLIRequest, Duration?) throws -> CLIReply) throws -> CLIReply {
+        var request = request
+        request.operationID = UUID().uuidString
+        let reply: CLIReply
+        do { reply = try send(request, nil) }
+        catch let failure as Failure {
+            if failure.code == 4 || failure == .incompatible { throw Failure.unknownOffer(failure.code) }
+            throw failure
+        }
+        guard let receipt = reply.offer, parseUUID(receipt.id) == parseUUID(request.operationID),
+              receipt.state == "offered", reply.rows.isEmpty, reply.cursor == nil, reply.value == nil,
+              !reply.truncated, reply.run == nil, reply.operation == nil,
+              let scope = reply.scope, validID(scope.session), (0...300).contains(scope.expiresIn),
+              AppIdentity.domainKey(scope.host) == scope.host,
+              scope.field == nil || scope.field == "error",
+              scope.tlsFailure == nil || ["clientTLS", "serverTLS"].contains(scope.tlsFailure!),
+              ["live", "paused", "offline"].contains(scope.state),
+              ["allApps", "proxyListener", "project", "parcel"].contains(scope.mode),
+              (scope.mode == "parcel") == (scope.state == "offline"),
+              scope.captureControl != true || (scope.supportsCaptureControl && scope.runOrigin == nil) else {
+            throw Failure.unknownOffer(7)
+        }
+        if let origin = scope.runOrigin {
+            guard scope.mode == "project", scope.host == "127.0.0.1", scope.field == nil,
+                  scope.tlsFailure == nil, scope.hostInspectionActive == nil,
+                  let port = UInt16(origin.dropFirst("https://127.0.0.1:".count)), port > 0,
+                  origin == "https://127.0.0.1:\(port)" else { throw Failure.unknownOffer(7) }
+        }
+        return reply
+    }
+
+    private static func watch(_ request: CLIRequest, seconds: Int,
+                              send: (CLIRequest, Duration?) throws -> CLIReply, write: (Data) throws -> Void,
+                              now: () -> ContinuousClock.Instant, sleep: (Duration) -> Void) throws {
+        var request = request
+        let ready = try send(request, nil)
+        guard let cursor = ready.cursor, cursor >= 0, ready.rows.isEmpty else { throw Failure.incompatible }
+        try write(jsonLine(ready))
+        request.cursor = cursor
+        let deadline = now() + .seconds(seconds)
+        var scope = ready.scope
+        while true {
+            let remaining = now().duration(to: deadline)
+            guard remaining > .zero else {
+                throw Failure(8, "Watch coverage is partial because the deadline passed before the final observation. Start a new watch.")
+            }
+            sleep(min(.milliseconds(500), remaining))
+            // Include the final interval, deciding coverage before the exchange
+            // or output can block. A delayed reply may carry an earlier snapshot;
+            // a late write cannot stand in for the final poll or authorise catch-up.
+            let finalObservation = now() >= deadline
+            let reply = try send(request, nil)
+            guard let next = reply.cursor, let previous = request.cursor,
+                  next >= previous, reply.rows.isEmpty || next > previous else { throw Failure.incompatible }
+            if request.flag != nil {
+                guard next - previous <= CLIReply.journalCapacity, reply.rows.count <= next - previous,
+                      let prior = scope, let current = reply.scope,
+                      current.session == prior.session, current.host == prior.host, current.mode == prior.mode,
+                      current.field == prior.field, current.captureControl == prior.captureControl else {
+                    throw Failure.incompatible
+                }
+            }
+            request.cursor = next
+            let scopeChanged = reply.scope?.state != scope?.state || reply.scope?.tlsFailure != scope?.tlsFailure
+                || reply.scope?.hostInspectionActive != scope?.hostInspectionActive
+            scope = reply.scope
+            if !reply.rows.isEmpty || scopeChanged { try write(jsonLine(reply)) }
+            // The final record must still be written successfully, even if its
+            // delivery extends past the observation window.
+            if finalObservation { return }
         }
     }
 
@@ -491,35 +507,6 @@ enum CLIClient {
         }
     }
 
-    private enum CaptureAction: String {
-        case start, pause, resume, stop
-
-        var requestName: String {
-            switch self {
-            case .start: "captureStart"
-            case .pause: "capturePause"
-            case .resume: "captureResume"
-            case .stop: "captureStop"
-            }
-        }
-
-        var confirmedState: String {
-            switch self {
-            case .start, .resume: "live"
-            case .pause: "paused"
-            case .stop: "stopped"
-            }
-        }
-
-        func canBePending(in state: String) -> Bool {
-            switch self {
-            case .start: state == "starting"
-            case .pause, .resume: state == "live" || state == "paused"
-            case .stop: state == "stopping"
-            }
-        }
-    }
-
     private static func captureReply(for action: CaptureAction, request: CLIRequest,
                                      send: (CLIRequest, Duration?) throws -> CLIReply,
                                      now: () -> ContinuousClock.Instant, sleep: (Duration) -> Void) throws -> CLIReply {
@@ -583,13 +570,6 @@ enum CLIClient {
             return nil
         }
         return scope
-    }
-
-    private enum RunAction: String {
-        case begin = "runBegin"
-        case end = "runEnd"
-        case cancel = "runCancel"
-        case list = "runList"
     }
 
     private static func runReply(for action: RunAction, request: CLIRequest,
@@ -663,12 +643,12 @@ enum CLIClient {
         return run
     }
 
-    private static func parseUUID(_ raw: String?) -> UUID? {
+    static func parseUUID(_ raw: String?) -> UUID? {
         guard let raw, raw.utf8.count == 36 else { return nil }
         return UUID(uuidString: raw)
     }
 
-    private static func validID(_ id: String) -> Bool {
+    static func validID(_ id: String) -> Bool {
         (1...128).contains(id.utf8.count) && id.utf8.allSatisfy {
             switch $0 {
             case 48...57, 65...90, 97...122, 45, 46, 58, 95: return true
@@ -793,263 +773,6 @@ enum CLIClient {
             case "offerLimit": return Self(8, "The offer limit was reached. Wait a second or share a fresh grant in Mitten.")
             default: return Self(8, "Mitten could not complete the request.")
             }
-        }
-    }
-
-    private enum FlowPolling {
-        case wait(Int)
-        case watch(Int)
-    }
-
-    private struct Command {
-        let request: CLIRequest
-        let grantPath: String?
-        let flowPolling: FlowPolling?
-        let runAction: RunAction?
-        let captureAction: CaptureAction?
-        let doctor: Bool
-        var clientPlan: CLIClientPlan?
-        var setupPlan: CLIClientPlan?
-        var clientRun: CLIClientRun?
-
-        private enum Option: String {
-            case setup = "--setup"
-            case observe = "--observe"
-            case ca = "--ca"
-            case runtime = "--runtime"
-            case runtimeVersion = "--runtime-version"
-            case project = "--project"
-            case origin = "--origin"
-            case flow = "--flow"
-            case grant = "--grant"
-            case json = "--json"
-            case jsonl = "--jsonl"
-            case status = "--status"
-            case method = "--method"
-            case state = "--state"
-            case flag = "--flag"
-            case limit = "--limit"
-            case field = "--field"
-            case from = "--from"
-            case timeout = "--timeout"
-            case run = "--run"
-        }
-
-        init?(_ arguments: [String]) {
-            var positionals: [String] = []
-            var options: [Option: String] = [:]
-            var remaining = arguments[...]
-            while let argument = remaining.popFirst() {
-                if argument == "--" {
-                    guard positionals == ["client", "run"],
-                          Set(options.keys).isSubset(of: [.runtime, .origin, .ca, .timeout, .grant, .json, .observe]),
-                          let plan = CLIClientPlan(runtime: options[.runtime], origin: options[.origin], version: nil),
-                          !plan.origin.isIP, let ca = options[.ca],
-                          let seconds = Self.seconds(options[.timeout] ?? "30"),
-                          let run = CLIClientRun(plan: plan, ca: ca, timeout: seconds, command: Array(remaining),
-                                                 observe: options[.observe] != nil)
-                    else { return nil }
-                    clientRun = run
-                    break
-                }
-                guard argument.hasPrefix("-") else {
-                    positionals.append(argument)
-                    continue
-                }
-                guard let option = Option(rawValue: argument), options[option] == nil else { return nil }
-                if option == .json || option == .jsonl || option == .setup || option == .observe {
-                    options[option] = ""
-                } else {
-                    guard let value = remaining.popFirst(), !value.isEmpty, !value.hasPrefix("-") else { return nil }
-                    options[option] = value
-                }
-            }
-
-            grantPath = options[.grant]
-            if positionals == ["client", "check"] {
-                guard Set(options.keys).isSubset(of: [.grant, .json, .run]), let id = parseUUID(options[.run]) else { return nil }
-                request = CLIRequest(action: "clientCheck", runID: id.uuidString)
-                flowPolling = nil
-                runAction = nil
-                captureAction = nil
-                doctor = false
-                return
-            }
-            if let run = clientRun {
-                setupPlan = run.plan
-            } else if positionals == ["client", "plan"] {
-                guard Set(options.keys).isSubset(of: [.runtime, .origin, .runtimeVersion, .project, .flow, .grant, .json, .setup]),
-                      let plan = CLIClientPlan(runtime: options[.runtime], origin: options[.origin],
-                                               version: options[.runtimeVersion], project: options[.project]) else { return nil }
-                if options[.setup] != nil {
-                    guard options[.flow] == nil, !plan.origin.isIP else { return nil }
-                    setupPlan = plan
-                } else {
-                    clientPlan = plan
-                }
-            }
-            if let plan = setupPlan {
-                request = CLIRequest(action: "clientSetupPlan", setupOrigin: plan.origin.url,
-                                     setupRuntime: plan.runtime.rawValue)
-                flowPolling = nil
-                runAction = nil
-                captureAction = nil
-                doctor = false
-                return
-            }
-            doctor = positionals.first == "doctor" || clientPlan != nil
-            if doctor {
-                let ids = clientPlan == nil ? Array(positionals.dropFirst()) : [options[.flow]].compactMap { $0 }
-                guard ids.count <= 1, ids.allSatisfy(validID),
-                      clientPlan != nil || Set(options.keys).isSubset(of: [.grant, .json]) else { return nil }
-                request = CLIRequest(action: ids.isEmpty ? "status" : "show", ids: ids)
-                flowPolling = nil
-                runAction = nil
-                captureAction = nil
-                return
-            }
-            if positionals.first == "capture" {
-                guard positionals.count == 2, Set(options.keys).isSubset(of: [.grant, .json]) else { return nil }
-                let verb = positionals[1]
-                let action = CaptureAction(rawValue: verb)
-                guard verb == "status" || action != nil else { return nil }
-                captureAction = action
-                request = CLIRequest(action: action?.requestName ?? "status")
-                flowPolling = nil
-                runAction = nil
-                return
-            }
-            captureAction = nil
-
-            var action: String
-            let ids: [String]
-            switch positionals.first {
-            case "status":
-                guard positionals.count == 1 else { return nil }
-                action = "status"
-                ids = []
-            case "flows":
-                guard positionals.count >= 2 else { return nil }
-                action = positionals[1]
-                ids = Array(positionals.dropFirst(2))
-                if action == "list", options[.run] != nil { action = RunAction.list.rawValue }
-                else if RunAction(rawValue: action) != nil { return nil }
-            case "runs":
-                guard positionals.count >= 2 else { return nil }
-                switch positionals[1] {
-                case "begin": action = RunAction.begin.rawValue
-                case "end": action = RunAction.end.rawValue
-                case "cancel": action = RunAction.cancel.rawValue
-                default: return nil
-                }
-                ids = Array(positionals.dropFirst(2))
-            default:
-                return nil
-            }
-
-            runAction = RunAction(rawValue: action)
-            if let runAction {
-                var request = CLIRequest(action: action)
-                switch runAction {
-                case .begin:
-                    guard ids.isEmpty, Set(options.keys).isSubset(of: [.grant, .json, .timeout]),
-                          let seconds = Self.seconds(options[.timeout]) else { return nil }
-                    request.timeoutSeconds = seconds
-                case .end, .cancel:
-                    guard ids.count == 1, Set(options.keys).isSubset(of: [.grant, .json]),
-                          parseUUID(ids[0]) != nil else { return nil }
-                    request.runID = ids[0]
-                case .list:
-                    guard ids.isEmpty, Set(options.keys).isSubset(of: [.grant, .json, .run]),
-                          let id = options[.run], parseUUID(id) != nil else { return nil }
-                    request.runID = id
-                }
-                self.request = request
-                flowPolling = nil
-                return
-            }
-
-            let allowed: Set<Option>
-            switch action {
-            case "status":
-                guard positionals.first == "status" else { return nil }
-                allowed = [.grant, .json]
-            case "list":
-                guard ids.isEmpty else { return nil }
-                allowed = [.grant, .json, .status, .method, .state, .flag, .limit]
-            case "show":
-                guard ids.count == 1 else { return nil }
-                allowed = [.grant, .json]
-            case "explain":
-                guard ids.count == 1, parseUUID(ids[0]) != nil else { return nil }
-                allowed = [.grant, .json]
-            case "offer":
-                guard ids.count == 1, parseUUID(ids[0]) != nil else { return nil }
-                allowed = [.grant, .json]
-            case "wait":
-                guard ids.count == 1 else { return nil }
-                allowed = [.grant, .json, .timeout]
-            case "body":
-                guard ids.count == 1, options[.field] == "error" else { return nil }
-                allowed = [.grant, .json, .field]
-            case "diff":
-                guard ids.count == 2 else { return nil }
-                allowed = [.grant, .json]
-            case "watch":
-                guard ids.isEmpty, options[.from] == nil || options[.from] == "now" else { return nil }
-                allowed = [.grant, .jsonl, .status, .method, .flag, .from, .timeout]
-            default:
-                return nil
-            }
-            guard Set(options.keys).isSubset(of: allowed), ids.allSatisfy(validID) else { return nil }
-
-            let status = options[.status]
-            let method = options[.method]
-            let state = options[.state]
-            let flag = options[.flag]
-            if let status, !Self.validStatus(status) { return nil }
-            if let method, !CLIRow.filterMethods.contains(method) { return nil }
-            if let state, !CLIRow.listStates.contains(state) { return nil }
-            if let flag, !CLIRow.filterFlags.contains(flag) { return nil }
-            var limit = 20
-            if let raw = options[.limit] {
-                guard let value = Self.integer(raw, in: 1...100) else { return nil }
-                limit = value
-            }
-            switch action {
-            case "wait", "watch":
-                guard let seconds = Self.seconds(options[.timeout]) else { return nil }
-                flowPolling = action == "wait" ? .wait(seconds) : .watch(seconds)
-            default:
-                flowPolling = nil
-            }
-            let wireAction = switch action {
-            case "explain": "flowExplain"
-            case "wait": "show"
-            case "list" where flag != nil: CLIRequest.FilterAction.flagList.rawValue
-            case "watch" where flag != nil: CLIRequest.FilterAction.flagWatch.rawValue
-            case "list" where method != nil || state != nil: CLIRequest.FilterAction.list.rawValue
-            case "watch" where method != nil: CLIRequest.FilterAction.watch.rawValue
-            default: action
-            }
-            request = CLIRequest(action: wireAction, ids: ids, status: status, method: method, state: state, flag: flag,
-                                 limit: limit, field: options[.field])
-        }
-
-        private static func validStatus(_ status: String) -> Bool {
-            status.utf8.count == 3 && (integer(status, in: 100...599) != nil ||
-                (status.hasSuffix("xx") && integer(String(status.prefix(1)), in: 1...5) != nil))
-        }
-
-        private static func seconds(_ raw: String?) -> Int? {
-            guard let raw else { return nil }
-            return integer(raw.hasSuffix("s") ? String(raw.dropLast()) : raw, in: 1...60)
-        }
-
-        private static func integer(_ value: String, in range: ClosedRange<Int>) -> Int? {
-            guard value.utf8.allSatisfy({ (48...57).contains($0) }), let number = Int(value),
-                  range.contains(number) else { return nil }
-            return number
         }
     }
 }
