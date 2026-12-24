@@ -16,12 +16,13 @@ bridge, _mitmproxy = load_bridge("mitten_events_websocket_backlog")
 class WebSocketBacklogTests(unittest.TestCase):
     def setUp(self):
         self.addon = bridge.Bridge()
+        self.writer = self.addon.event_writer
         self.addon.session = "test"
         self.addon.loop = Mock()
         self.addon.connection = Mock()
         self.addon.connection.gettimeout.return_value = 0.25
         self.addon.stop_without_app = Mock()
-        self.addon.write_now = self.write_now
+        self.writer._write_now = self.write_now
         self.addon.connection.sendall.side_effect = self.record_bytes
         self.received = bytearray()
         self.available = 0
@@ -51,12 +52,12 @@ class WebSocketBacklogTests(unittest.TestCase):
         return self.addon.send_optional("websocket", **self.message(sequence, payload))
 
     def drain(self):
-        self.available = len(self.addon.outgoing)
-        self.assertTrue(self.addon.write_outgoing())
-        self.assertFalse(self.addon.writing)
-        self.assertIsNone(self.addon.deadline)
-        self.assertFalse(self.addon.outgoing_websockets)
-        self.assertEqual(self.addon.outgoing_offset, 0)
+        self.available = len(self.writer.pending)
+        self.assertTrue(self.writer.drain())
+        self.assertFalse(self.writer.writing)
+        self.assertIsNone(self.writer.deadline)
+        self.assertFalse(self.writer.websockets)
+        self.assertEqual(self.writer.offset, 0)
 
     def events(self):
         return [json.loads(line) for line in self.received.splitlines()]
@@ -64,12 +65,12 @@ class WebSocketBacklogTests(unittest.TestCase):
     def test_partial_frame_and_eagain_preserve_order_and_preview_retry(self):
         self.available = 7
         self.assertTrue(self.send_data(1))
-        self.assertTrue(self.addon.writing)
+        self.assertTrue(self.writer.writing)
         self.assertEqual(len(self.received), 7)
         self.assertTrue(self.send_data(2))
         self.assertFalse(self.addon.send_optional("preview", flowID="http"))
         self.addon.send("answer", id="command", ok=True)
-        deadline = self.addon.deadline
+        deadline = self.writer.deadline
         self.assertIsNotNone(deadline)
         self.assertTrue(self.send_data(3))
         self.drain()
@@ -88,8 +89,8 @@ class WebSocketBacklogTests(unittest.TestCase):
             self.assertTrue(self.send_data(1))
             self.assertTrue(self.send_data(2))
             self.assertFalse(self.send_data(3))
-            self.assertEqual(len(self.addon.outgoing), limit)
-            self.assertIsNone(self.addon.deadline)
+            self.assertEqual(len(self.writer.pending), limit)
+            self.assertIsNone(self.writer.deadline)
             self.addon.send("websocket", flowID="socket", webSocket=dict(kind="close", sequence=4))
         self.drain()
         self.addon.connection.sendall.assert_not_called()
@@ -125,22 +126,39 @@ class WebSocketBacklogTests(unittest.TestCase):
             self.addon.send("answer", **large)
         self.assertEqual([event["id"] for event in self.events()], ["one", "two"])
         self.assertEqual(self.addon.connection.sendall.call_count, 2)
-        self.assertFalse(self.addon.outgoing)
-        self.assertFalse(self.addon.outgoing_websockets)
-        self.assertIsNone(self.addon.deadline)
+        self.assertFalse(self.writer.pending)
+        self.assertFalse(self.writer.websockets)
+        self.assertIsNone(self.writer.deadline)
 
     def test_disconnect_clears_all_waiting_frames_and_cancels_required_deadline(self):
         self.assertTrue(self.send_data(1))
         self.addon.send("answer", id="command", ok=True)
-        deadline = self.addon.deadline
+        deadline = self.writer.deadline
         self.failure = BrokenPipeError()
         self.assertFalse(self.send_data(2))
         self.assertTrue(self.addon.disconnected)
-        self.assertFalse(self.addon.outgoing)
-        self.assertFalse(self.addon.outgoing_websockets)
-        self.assertEqual(self.addon.outgoing_offset, 0)
-        self.assertFalse(self.addon.writing)
-        self.assertIsNone(self.addon.deadline)
+        self.assertFalse(self.writer.pending)
+        self.assertFalse(self.writer.websockets)
+        self.assertEqual(self.writer.offset, 0)
+        self.assertFalse(self.writer.writing)
+        self.assertIsNone(self.writer.deadline)
         self.assertFalse(self.send_data(3))
         self.addon.stop_without_app.assert_called_once()
         deadline.cancel.assert_called_once()
+
+    def test_shutdown_sends_pending_events_in_order_and_cancels_required_deadline(self):
+        self.addon.closed = Mock()
+        self.available = 7
+        self.assertTrue(self.send_data(1))
+        self.addon.send("answer", id="command", ok=True)
+        deadline = self.writer.deadline
+        self.assertIsNotNone(deadline)
+
+        self.addon.done()
+
+        self.assertEqual([event["type"] for event in self.events()], ["websocket", "answer"])
+        self.assertFalse(self.writer.pending)
+        self.assertFalse(self.writer.writing)
+        self.assertIsNone(self.writer.deadline)
+        deadline.cancel.assert_called_once()
+        self.addon.connection.close.assert_called_once()

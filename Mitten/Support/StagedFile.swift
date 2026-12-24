@@ -9,7 +9,7 @@ import os
 final class StagedFile: Sendable {
     private let destination: URL
     private enum Staging: Sendable {
-        case replace(URL)
+        case replace(OSAllocatedUnfairLock<URL?>)
         case exclusive(NewFile)
     }
 
@@ -46,7 +46,7 @@ final class StagedFile: Sendable {
             throw error
         }
         destination = url
-        staging = .replace(temporary)
+        staging = .replace(.init(initialState: temporary))
     }
 
     /// Stages output with a private, descriptor-relative source for atomic new-file-only publication.
@@ -56,20 +56,30 @@ final class StagedFile: Sendable {
         staging = .exclusive(try NewFile(to: url, write: write))
     }
 
-    deinit {
-        if case .replace(let temporary) = staging {
-            try? FileManager.default.removeItem(at: temporary)
+    deinit { discardReplacement() }
+
+    /// A detached task can retain its result after the caller has finished with it.
+    /// Consume the temporary name once, whether the save is discarded or committed.
+    func discardReplacement() {
+        guard case .replace(let pending) = staging else { return }
+        pending.withLock { temporary in
+            guard let url = temporary else { return }
+            if unlink(url.path) == 0 || errno == ENOENT { temporary = nil }
         }
     }
 
     func commit() throws {
-        guard case .replace(let temporary) = staging else { throw POSIXError(.EINVAL) }
-        let result = temporary.withUnsafeFileSystemRepresentation { source in
-            destination.withUnsafeFileSystemRepresentation { destination in
-                Darwin.rename(source!, destination!)
+        guard case .replace(let pending) = staging else { throw POSIXError(.EINVAL) }
+        try pending.withLock { temporary in
+            guard let url = temporary else { throw POSIXError(.EALREADY) }
+            let result = url.withUnsafeFileSystemRepresentation { source in
+                destination.withUnsafeFileSystemRepresentation { destination in
+                    Darwin.rename(source!, destination!)
+                }
             }
+            guard result == 0 else { throw POSIXError.current }
+            temporary = nil
         }
-        guard result == 0 else { throw POSIXError.current }
     }
 
     /// Only a new destination can be published by this commit. The operation never falls back to replacement.

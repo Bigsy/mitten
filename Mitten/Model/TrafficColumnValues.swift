@@ -7,6 +7,7 @@ import Observation
 final class TrafficColumnValues {
     private(set) var revision: UInt64 = 0
     @ObservationIgnored private var definitions: [TrafficCustomColumn] = []
+    @ObservationIgnored private var selections: [JSONColumns] = []
     @ObservationIgnored private var entries: [String: Entry] = [:]
     @ObservationIgnored private var pending: [String: Entry] = [:]
     @ObservationIgnored private var metadataSort: TrafficCustomColumn?
@@ -28,6 +29,7 @@ final class TrafficColumnValues {
         guard paths != definitions else { return }
         clear()
         definitions = paths
+        selections = StoredRecord.Side.allCases.compactMap { JSONColumns(side: $0, definitions: paths) }
     }
 
     func clear() {
@@ -72,42 +74,56 @@ final class TrafficColumnValues {
         return .init(text: "…", spokenValue: "Checking JSON path.")
     }
 
+    private struct JSONColumns: Sendable {
+        let side: StoredRecord.Side
+        let ids: [UUID]
+        let selection: TrafficJSONPath.Selection
+
+        init?(side: StoredRecord.Side, definitions: [TrafficCustomColumn]) {
+            let columns = definitions.compactMap { column -> (UUID, TrafficJSONPath)? in
+                guard column.jsonSide == side, let path = TrafficJSONPath(column.name) else { return nil }
+                return (column.id, path)
+            }
+            guard !columns.isEmpty else { return nil }
+            self.side = side
+            ids = columns.map(\.0)
+            selection = .init(columns.map(\.1))
+        }
+    }
+
     private struct Job: Sendable {
         let id: String
         let source: BodySource
-        let columns: [TrafficCustomColumn]
+        let columns: JSONColumns
 
         func resolve() throws -> [UUID: TrafficHeaderCellValue] {
             let body = try source.load(allowHARText: true)
-            var result: [UUID: TrafficHeaderCellValue] = [:]
-            for column in columns {
-                try Task.checkCancellation()
-                switch body {
-                case .unavailable(let reason):
-                    let large = reason == BodyPair.sizeMessage
-                    result[column.id] = .init(text: large ? "Too large" : "—",
-                                              spokenValue: large ? "Body exceeds the 256 KiB column limit." : reason)
-                case .text(let text) where text.isEmpty:
-                    result[column.id] = .init(text: "—", spokenValue: "Empty body.")
-                case .text(let text):
-                    result[column.id] = TrafficJSONPath(column.name)?.value(in: text)
-                }
+            try Task.checkCancellation()
+            let values: [TrafficHeaderCellValue]
+            switch body {
+            case .unavailable(let reason):
+                let large = reason == BodyPair.sizeMessage
+                let value = TrafficHeaderCellValue(text: large ? "Too large" : "—",
+                                                   spokenValue: large ? "Body exceeds the 256 KiB column limit." : reason)
+                values = Array(repeating: value, count: columns.ids.count)
+            case .text(let text) where text.isEmpty:
+                let value = TrafficHeaderCellValue(text: "—", spokenValue: "Empty body.")
+                values = Array(repeating: value, count: columns.ids.count)
+            case .text(let text):
+                values = try columns.selection.values(in: text)
             }
-            return result
+            return Dictionary(zip(columns.ids, values), uniquingKeysWith: { _, new in new })
         }
     }
 
     private func runBatch(_ store: FlowStore) async {
         let batch = Array(pending.prefix(32))
-        let sides = StoredRecord.Side.allCases.map { side in
-            (side, definitions.filter { $0.jsonSide == side })
-        }
         var jobs: [Job] = []
         for (id, _) in batch {
             pending[id] = nil
             guard let flow = store.flows[id] else { continue }
-            for (side, columns) in sides where !columns.isEmpty {
-                let source = BodySource.inspection(of: flow, side: side, spool: store.bodySpool(for: flow),
+            for columns in selections {
+                let source = BodySource.inspection(of: flow, side: columns.side, spool: store.bodySpool(for: flow),
                                                    availability: store.completeBodies(for: flow))
                 jobs.append(Job(id: id, source: source, columns: columns))
             }

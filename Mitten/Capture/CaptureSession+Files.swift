@@ -123,6 +123,7 @@ extension CaptureSession {
             try Task.checkCancellation()
             return staged
         }
+        defer { staged.discardReplacement() }
         try Task.checkCancellation()
         // Commit in the same actor turn as the identity check. Eviction within the
         // same presentation leaves the snapshot valid.

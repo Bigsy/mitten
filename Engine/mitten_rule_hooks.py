@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import collections
 from dataclasses import dataclass, replace
+from enum import Enum, auto
 import json
 import os
 import time
@@ -50,17 +51,30 @@ BREAKPOINT_OUTCOMES = {"resume": "continued", "abort": "aborted", "timeout": "ti
                        "clientClosed": "clientClosed", "closed": "clientClosed"}
 
 
+class WebRulePhase(Enum):
+    BUFFERED_HEADERS = auto()
+    STREAMED_HEADERS = auto()
+    EARLY_RESPONSE = auto()
+    BUFFERED_REQUEST = auto()
+    DEFERRED_REQUEST = auto()
+    UNBUFFERED_RESPONSE = auto()
+    REQUEST_REWRITE_NOTICE = auto()
+
+    @property
+    def uses_header_evidence(self):
+        return self in (self.BUFFERED_HEADERS, self.STREAMED_HEADERS, self.EARLY_RESPONSE)
+
+
 @dataclass(frozen=True)
 class ActiveSimulation:
     flow: http.HTTPFlow
     rule: SavedRule
     transport: SimulationTransport
-    buffered: bool
     basis: Basis | None
     routing_basis: tuple | None
     listener_generation: int | None
     target: tuple
-    at_headers: bool
+    phase: WebRulePhase
     condition_results: dict
 
 
@@ -204,9 +218,9 @@ class RuleHooks:
             if self.published_mock_delay(hold) is None:
                 self.finish_mock_delay(hold.flow.id)
         for active in tuple(self.simulations.values()):
-            winner = (self.web_header_rule(active.flow, active.target, buffered=active.buffered,
-                                           simulation_eligible=True, at_headers=active.at_headers,
-                                           condition_evidence=active.condition_results)
+            winner = (self.select_web_rule_for_admission(active.flow, active.target, phase=active.phase,
+                                                         simulation_eligible=True,
+                                                         condition_evidence=active.condition_results)
                       if self.any_app_rule_target(active.flow) is not None else None)
             if winner != active.rule:
                 self.cancel_simulation(active.flow.id)
@@ -458,14 +472,14 @@ class RuleHooks:
         return rule is not None and (rule.mapped_origin is not None or rule.simulation is not None
                                      and rule.simulation.upload_bytes_per_second is not None)
 
-    def web_header_rule(self, flow, target, *, buffered, simulation_eligible, at_headers=True,
-                        condition_evidence=None, allow_pending=False):
-        rule = self.select_web_rule(flow, target, request_eligible=buffered, at_headers=at_headers,
-                                    simulation_eligible=simulation_eligible, condition_evidence=condition_evidence,
-                                    allow_pending=allow_pending, deferred_body=not at_headers)
-        if rule is not None and (rule.mapped_origin or rule.simulation) and buffered and self.development_policy:
-            scoped = self.development_rule(flow, at_headers=at_headers, condition_evidence=condition_evidence,
-                                           allow_pending=allow_pending)
+    def select_web_rule_for_admission(self, flow, target, *, phase, simulation_eligible,
+                                      condition_evidence=None, allow_pending=False):
+        rule = self.select_web_rule(flow, target, phase=phase, simulation_eligible=simulation_eligible,
+                                    condition_evidence=condition_evidence, allow_pending=allow_pending)
+        if (rule is not None and (rule.mapped_origin or rule.simulation) and self.development_policy
+                and phase in (WebRulePhase.BUFFERED_HEADERS, WebRulePhase.DEFERRED_REQUEST)):
+            scoped = self.development_rule(flow, at_headers=phase.uses_header_evidence,
+                                           condition_evidence=condition_evidence, allow_pending=allow_pending)
             if scoped is not None and scoped[3] is not None:
                 return None
         return rule
@@ -474,14 +488,16 @@ class RuleHooks:
         if flow_state(flow).simulation_winner:
             return
         buffered = not flow.request.stream
-        rule = self.web_header_rule(flow, target, buffered=buffered, simulation_eligible=simulation_eligible)
+        phase = WebRulePhase.BUFFERED_HEADERS if buffered else WebRulePhase.STREAMED_HEADERS
+        rule = self.select_web_rule_for_admission(flow, target, phase=phase, simulation_eligible=simulation_eligible)
         # Routing and upload pacing must be decided at headers. Otherwise an unresolved
         # higher-priority condition can reserve the buffered request's body-time decision.
         if buffered and not self.needs_header_action(rule):
             reserve = rule is not None and rule.conditions is not None and rule.simulation is None
             if self.pending_conditions(flow):
-                possible = self.web_header_rule(flow, target, buffered=True, simulation_eligible=simulation_eligible,
-                                                allow_pending=True)
+                possible = self.select_web_rule_for_admission(flow, target, phase=phase,
+                                                               simulation_eligible=simulation_eligible,
+                                                               allow_pending=True)
                 reserve |= possible != rule
             if reserve:
                 state = flow_state(flow)
@@ -491,7 +507,7 @@ class RuleHooks:
         if rule is None:
             return
         if rule.simulation is not None:
-            self.start_simulation(flow, rule, buffered, target=target, at_headers=True)
+            self.start_simulation(flow, rule, target=target, phase=phase)
         elif rule.mapped_origin is not None:
             self.map_remote(flow, rule)
 
@@ -535,7 +551,7 @@ class RuleHooks:
             return policy.inspection_apps.get(identity) == entry
         return identity in policy.https_apps and policy.apps.get(identity) == entry
 
-    def start_simulation(self, flow, rule, buffered, *, target, at_headers):
+    def start_simulation(self, flow, rule, *, target, phase):
         from mitten_simulation_transport import SimulationTransport, attach_simulation
 
         # Selection stays latched after release, capacity rejection or recovery. No later phase
@@ -573,9 +589,9 @@ class RuleHooks:
         transport = SimulationTransport(rule.simulation, is_valid, outcome, finished)
         basis = self.intercepted.get(flow.client_conn.id) if flow.request.scheme == "https" else None
         generation = self.listener_generation if self.is_listener(flow.client_conn) else None
-        self.simulations[flow.id] = ActiveSimulation(flow, rule, transport, buffered, basis,
+        self.simulations[flow.id] = ActiveSimulation(flow, rule, transport, basis,
                                                       self.web_rule_routing_basis(flow), generation, target,
-                                                      at_headers, results)
+                                                      phase, results)
         if not attach_simulation(flow, transport):
             finished()
             self.reject_simulation(flow, rule, "Network simulation is unavailable for this transport.")
@@ -658,24 +674,36 @@ class RuleHooks:
                 flow_state(flow).breakpoint = (rule, grant)
         return map_binding
 
-    def select_web_rule(self, flow, target, *, request_eligible, at_headers=False, request_rewrite_only=False,
-                        simulation_eligible=False, condition_evidence=None, allow_pending=False,
-                        header_evidence=False, deferred_body=False):
+    def web_rule_action_eligible(self, flow, rule, phase, *, simulation_eligible):
+        if rule.simulation is not None and not simulation_eligible:
+            return False
+        if phase in (WebRulePhase.BUFFERED_HEADERS, WebRulePhase.STREAMED_HEADERS):
+            if rule.mapped_origin is not None:
+                return self.map_request_form(flow.request)
+            if phase is WebRulePhase.BUFFERED_HEADERS or rule.simulation is not None:
+                return True
+        elif phase is WebRulePhase.BUFFERED_REQUEST:
+            return True
+        elif phase is WebRulePhase.DEFERRED_REQUEST:
+            return not self.needs_header_action(rule)
+        elif phase is WebRulePhase.REQUEST_REWRITE_NOTICE:
+            return rule.rewrite is not None and rule.rewrite.phase == "request"
+        # At headers an origin can already reply to a streamed upload. Its response
+        # rules also take precedence over a skipped request rewrite at the body hook.
+        return "response" in rule.phases or rule.rewrite is not None and rule.rewrite.phase == "response"
+
+    def select_web_rule(self, flow, target, *, phase, simulation_eligible=False,
+                        condition_evidence=None, allow_pending=False):
         method, url, scheme, host, port, path = target
         head = method.upper() == b"HEAD"
         executable = self.client_info(flow.client_conn.id).verified_executable
         if condition_evidence is None:
-            condition_evidence = lambda: self.condition_evidence(flow, at_headers=at_headers or header_evidence)
+            condition_evidence = lambda: self.condition_evidence(flow, at_headers=phase.uses_header_evidence)
         candidates = (rule for rule in self.saved_rules if rule.app is None and rule.enabled
                       and (rule.executable_path is None or rule.executable_path == executable)
                       and not (head and rule.mock and rule.mock.body)
                       and rule.match.matches(method, url, scheme, host, port, path)
-                      and (rule.simulation is None or simulation_eligible)
-                      and (not at_headers or rule.mapped_origin is None or self.map_request_form(flow.request))
-                      and (not deferred_body or not self.needs_header_action(rule))
-                      and (not request_rewrite_only or rule.rewrite is not None and rule.rewrite.phase == "request")
-                      and (request_eligible or "response" in rule.phases or at_headers and rule.mapped_origin
-                           or rule.rewrite is not None and rule.rewrite.phase == "response" or rule.simulation is not None)
+                      and self.web_rule_action_eligible(flow, rule, phase, simulation_eligible=simulation_eligible)
                       and rule.condition_matches(condition_evidence, allow_pending=allow_pending))
         # An executable match takes priority. max preserves saved order on ties.
         return max(candidates, key=lambda rule: (rule.executable_path is not None, rule.match.priority), default=None)

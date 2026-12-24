@@ -556,14 +556,14 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
             with self.without_socket_waits(addon):
                 self.assertEqual(response.stream(b"y" * 70_000), b"y" * 70_000)
             self.assertTrue(addon.previews[(flow.id, "response")].retrying)
-            self.assertEqual(addon.outgoing, b"")
+            self.assertEqual(addon.event_writer.pending, b"")
             self.assertFalse(addon.disconnected)
             # The app catches up, reading as the app does, on its own thread: the preview goes on a later try, whole.
             received = bytearray()
             app.settimeout(0.5)
 
             reader = drain_socket(app, received)
-            await async_poll_until(lambda: not (addon.previews or addon.outgoing), interval=0.02)
+            await async_poll_until(lambda: not (addon.previews or addon.event_writer.pending), interval=0.02)
             reader.join(2)
         drained = bytes(received)
         frame = drained[drained.index(b'{"v":1,"type":"preview"'):].split(b"\n", 1)[0]
@@ -581,7 +581,7 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
             # Another preview is dropped while the first is still going out.
             self.assertFalse(addon.send_optional("preview", flowID="other", response={"body": {"kind": "unavailable"}}))
         self.assertFalse(addon.disconnected)
-        self.assertTrue(addon.outgoing)
+        self.assertTrue(addon.event_writer.pending)
         prefix = app.recv(bridge.BODY_LIMIT, socket.MSG_PEEK | socket.MSG_DONTWAIT)
         self.assertTrue(prefix)
         self.assertNotIn(b"\n", prefix)
@@ -589,8 +589,8 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         app.settimeout(0.5)
 
         reader = drain_socket(app, received)
-        await async_poll_until(lambda: not addon.outgoing, interval=0.02)
-        self.assertEqual(addon.outgoing, b"")
+        await async_poll_until(lambda: not addon.event_writer.pending, interval=0.02)
+        self.assertEqual(addon.event_writer.pending, b"")
         # A regular event goes after it, whole.
         addon.send("diagnostic", category="after")
         reader.join(2)
@@ -662,7 +662,7 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         response.stream = True
         with self.without_socket_waits(addon):
             response.stream(b"z" * 70_000)
-            self.assertTrue(addon.outgoing)
+            self.assertTrue(addon.event_writer.pending)
             # The app has not read yet. New required events queue behind the preview.
             other = self.flow()
             addon.requestheaders(other)
@@ -672,7 +672,7 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         app.settimeout(0.5)
 
         reader = drain_socket(app, received)
-        await async_poll_until(lambda: not addon.outgoing, interval=0.02)
+        await async_poll_until(lambda: not addon.event_writer.pending, interval=0.02)
         reader.join(2)
         frames = [json.loads(line) for line in bytes(received).split(b"\n") if line]
         self.assertEqual([(frame["type"], frame.get("flowID")) for frame in frames],
@@ -691,7 +691,7 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.4)
         # As a blocking send would after its timeout.
         self.assertTrue(addon.disconnected)
-        self.assertEqual(addon.outgoing, b"")
+        self.assertEqual(addon.event_writer.pending, b"")
 
     async def test_a_queue_drained_by_a_blocking_send_leaves_no_deadline_behind(self):
         addon, app = self.socket_bridge()
@@ -724,15 +724,15 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
             addon.responseheaders(flows[0])
             first.stream = True
             first.stream(b"a" * 70_000)
-            self.assertTrue(addon.outgoing)
+            self.assertTrue(addon.event_writer.pending)
             # Required frames queue behind it and arm the deadline; the app then reads, and the frame that
             # crosses the cap drains everything with a blocking send.
             addon.send("diagnostic", category="queued")
-            self.assertIsNotNone(addon.deadline)
+            self.assertIsNotNone(addon.event_writer.deadline)
             reading.set()
             for index in range(40):
                 addon.send("diagnostic", category=f"filler-{index}", pad="p" * 2_000)
-            self.assertEqual((addon.outgoing, addon.deadline), (b"", None))
+            self.assertEqual((addon.event_writer.pending, addon.event_writer.deadline), (b"", None))
             # The app pauses again; a second preview goes in part, past where the old deadline would fire.
             await asyncio.sleep(0.1)
             reading.clear()
@@ -744,7 +744,7 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
             self.assertFalse(addon.disconnected, "A stale deadline ended the capture")
             # The app reads again: the second preview arrives whole.
             reading.set()
-            await async_poll_until(lambda: not addon.outgoing, interval=0.02)
+            await async_poll_until(lambda: not addon.event_writer.pending, interval=0.02)
             await asyncio.sleep(0.1)
             frames = [json.loads(line) for line in bytes(received).split(b"\n") if line]
             previews = [frame for frame in frames if frame["type"] == "preview"]

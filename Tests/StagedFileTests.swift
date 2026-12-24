@@ -42,6 +42,22 @@ final class StagedFileTests: XCTestCase {
         XCTAssertEqual(try listing(), ["capture.mitten"])
     }
 
+    func testDiscardCleansUpWhileTheStageIsStillRetained() throws {
+        let url = folder.appending(path: "capture.mitten")
+        try Data("old".utf8).write(to: url)
+        let staged = try StagedFile(to: url) { try $0.write(contentsOf: Data("new".utf8)) }
+        let name = try XCTUnwrap(listing().first { $0 != url.lastPathComponent })
+        staged.discardReplacement()
+        XCTAssertEqual(try listing(), ["capture.mitten"])
+        // A later file using the same name must survive both a second discard and a commit attempt.
+        let other = folder.appending(path: name)
+        try Data("other".utf8).write(to: other)
+        staged.discardReplacement()
+        XCTAssertThrowsError(try staged.commit())
+        XCTAssertEqual(try String(contentsOf: other, encoding: .utf8), "other")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "old")
+    }
+
     func testAFailedWriteOrAnUncommittedStageLeavesTheFolderAsItWas() throws {
         let url = folder.appending(path: "export.har")
         XCTAssertThrowsError(try StagedFile(to: url) { _ in throw CocoaError(.fileWriteUnknown) })

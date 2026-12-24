@@ -5,7 +5,7 @@ struct TrafficJSONPath: Equatable, Sendable {
     static let pathLimit = 2 * 1024
     private static let valueLimit = 256
 
-    private enum Component: Equatable, Sendable {
+    private enum Component: Hashable, Sendable {
         case key(Data)
         case index(Int)
     }
@@ -72,77 +72,117 @@ struct TrafficJSONPath: Equatable, Sendable {
     }
 
     func value(in text: String) -> TrafficHeaderCellValue {
-        guard text.utf8.count <= BodyPair.byteLimit else { return Self.limit }
-        var json = HARJSON(preview: text)
-        do {
-            try json.acceptBOM()
-            let result = try Self.read(&json, text: text, remaining: components[...], depth: 0)
-            try json.verifyEnd()
-            return result ?? .init(text: "—", spokenValue: "JSON path not present in body.")
-        } catch Failure.duplicate {
-            return .init(text: "Ambiguous", spokenValue: "JSON contains duplicate object keys.")
-        } catch Failure.limit {
-            return Self.limit
-        } catch is CancellationError {
-            return .init(text: "—", spokenValue: "JSON value unavailable.")
-        } catch {
-            return .init(text: "Invalid JSON", spokenValue: "Body is not valid JSON.")
+        (try? Selection([self]).values(in: text)[0])
+            ?? .init(text: "—", spokenValue: "JSON value unavailable.")
+    }
+
+    /// Share path prefixes and keep one result slot per input path, including equivalent spellings.
+    struct Selection: Sendable {
+        private struct Node: Sendable {
+            var children: [Component: Int] = [:]
+            var destinations: [Int] = []
         }
-    }
 
-    private static var limit: TrafficHeaderCellValue {
-        .init(text: "Limit", spokenValue: "Body exceeds the JSON size or nesting limit.")
-    }
+        private let nodes: [Node]
+        private let count: Int
 
-    /// Visit the entire document to validate syntax and detect duplicate keys, even after
-    /// finding the value. Keep only the selected scalar and the keys of open objects.
-    /// A nil remaining path means this branch is being checked for validity only.
-    private static func read(_ json: inout HARJSON, text: String, remaining: ArraySlice<Component>?, depth: Int) throws -> TrafficHeaderCellValue? {
-        try Task.checkCancellation()
-        let selected = remaining?.isEmpty == true
-        let component = remaining?.first
-        let byte = try json.nextValueByte()
-        if byte == 123 || byte == 91, depth >= JSONLimits.depth { throw Failure.limit }
-        switch byte {
-        case 123:
-            var result: TrafficHeaderCellValue? = selected ? .init(text: "Object", hasMatch: true, spokenValue: "JSON object.") : nil
-            var seen = Set<Data>()
-            try json.objectMembers { json, key in
-                guard seen.insert(key).inserted else { throw Failure.duplicate }
-                let next = component == .key(key) ? remaining?.dropFirst() : nil
-                if let value = try read(&json, text: text, remaining: next, depth: depth + 1) { result = value }
+        init(_ paths: [TrafficJSONPath]) {
+            var nodes = [Node()]
+            for (destination, path) in paths.enumerated() {
+                var node = 0
+                for component in path.components {
+                    if let next = nodes[node].children[component] {
+                        node = next
+                    } else {
+                        let next = nodes.count
+                        nodes[node].children[component] = next
+                        nodes.append(Node())
+                        node = next
+                    }
+                }
+                nodes[node].destinations.append(destination)
             }
-            return result
-        case 91:
-            var result: TrafficHeaderCellValue? = selected ? .init(text: "Array", hasMatch: true, spokenValue: "JSON array.") : nil
-            var index = 0
-            try json.array { json in
-                let next = component == .index(index) ? remaining?.dropFirst() : nil
-                if let value = try read(&json, text: text, remaining: next, depth: depth + 1) { result = value }
-                index += 1
+            self.nodes = nodes
+            count = paths.count
+        }
+
+        func values(in text: String) throws -> [TrafficHeaderCellValue] {
+            try Task.checkCancellation()
+            guard count > 0 else { return [] }
+            let limit = TrafficHeaderCellValue(text: "Limit", spokenValue: "Body exceeds the JSON size or nesting limit.")
+            guard text.utf8.count <= BodyPair.byteLimit else { return Array(repeating: limit, count: count) }
+
+            var json = HARJSON(preview: text)
+            let missing = TrafficHeaderCellValue(text: "—", spokenValue: "JSON path not present in body.")
+            var values = Array(repeating: missing, count: count)
+            do {
+                try json.acceptBOM()
+                try read(&json, text: text, node: 0, depth: 0, values: &values)
+                try json.verifyEnd()
+                return values
+            } catch Failure.duplicate {
+                let ambiguous = TrafficHeaderCellValue(text: "Ambiguous", spokenValue: "JSON contains duplicate object keys.")
+                return Array(repeating: ambiguous, count: count)
+            } catch Failure.limit {
+                return Array(repeating: limit, count: count)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let invalid = TrafficHeaderCellValue(text: "Invalid JSON", spokenValue: "Body is not valid JSON.")
+                return Array(repeating: invalid, count: count)
             }
-            return result
-        case 34:
-            guard selected else { try json.readString(); return nil }
-            let decoded = String(decoding: try json.stringBytes(), as: UTF8.self)
-            return scalar(decoded, kind: "JSON string")
-        case 116:
-            try json.literal("true".utf8)
-            return selected ? .init(text: "true", hasMatch: true, spokenValue: "JSON boolean true.") : nil
-        case 102:
-            try json.literal("false".utf8)
-            return selected ? .init(text: "false", hasMatch: true, spokenValue: "JSON boolean false.") : nil
-        case 110:
-            try json.literal("null".utf8)
-            return selected ? .init(text: "null", hasMatch: true, spokenValue: "JSON null.") : nil
-        default:
-            let start = json.offset
-            // Validate the complete token without converting it to a floating-point number or
-            // retaining its digits; the selected preview can use the original spelling directly.
-            _ = try json.number(retain: false)
-            guard selected else { return nil }
-            let prefix = text.utf8.dropFirst(start).prefix(min(json.offset - start, valueLimit + 1))
-            return scalar(String(decoding: prefix, as: UTF8.self), kind: "JSON number")
+        }
+
+        /// Visit branches without selections too, so every cell reflects validation of the full document.
+        private func read(_ json: inout HARJSON, text: String, node: Int?, depth: Int,
+                          values: inout [TrafficHeaderCellValue]) throws {
+            try Task.checkCancellation()
+            let destinations = node.map { nodes[$0].destinations } ?? []
+            let selected = !destinations.isEmpty
+            let byte = try json.nextValueByte()
+            if byte == 123 || byte == 91, depth >= JSONLimits.depth { throw Failure.limit }
+            let value: TrafficHeaderCellValue?
+            switch byte {
+            case 123:
+                var seen = Set<Data>()
+                let children = node.map { nodes[$0].children }
+                try json.objectMembers { json, key in
+                    guard seen.insert(key).inserted else { throw Failure.duplicate }
+                    try read(&json, text: text, node: children?[.key(key)], depth: depth + 1, values: &values)
+                }
+                value = selected ? .init(text: "Object", hasMatch: true, spokenValue: "JSON object.") : nil
+            case 91:
+                var index = 0
+                let children = node.map { nodes[$0].children }
+                try json.array { json in
+                    try read(&json, text: text, node: children?[.index(index)], depth: depth + 1, values: &values)
+                    index += 1
+                }
+                value = selected ? .init(text: "Array", hasMatch: true, spokenValue: "JSON array.") : nil
+            case 34:
+                guard selected else { try json.readString(); return }
+                let decoded = String(decoding: try json.stringBytes(), as: UTF8.self)
+                value = scalar(decoded, kind: "JSON string")
+            case 116:
+                try json.literal("true".utf8)
+                value = selected ? .init(text: "true", hasMatch: true, spokenValue: "JSON boolean true.") : nil
+            case 102:
+                try json.literal("false".utf8)
+                value = selected ? .init(text: "false", hasMatch: true, spokenValue: "JSON boolean false.") : nil
+            case 110:
+                try json.literal("null".utf8)
+                value = selected ? .init(text: "null", hasMatch: true, spokenValue: "JSON null.") : nil
+            default:
+                let start = json.offset
+                // Validate the full number and preserve the original spelling of the selected preview.
+                _ = try json.number(retain: false)
+                guard selected else { return }
+                let prefix = text.utf8.dropFirst(start).prefix(min(json.offset - start, valueLimit + 1))
+                value = scalar(String(decoding: prefix, as: UTF8.self), kind: "JSON number")
+            }
+            if let value {
+                for destination in destinations { values[destination] = value }
+            }
         }
     }
 

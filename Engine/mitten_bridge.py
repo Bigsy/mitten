@@ -232,6 +232,202 @@ class FinalTLSChecks:
                                  reason=service["leafSHA256"])
 
 
+class EventWriter:
+    """Write ordered events to the app from the event loop."""
+
+    def __init__(self, bridge):
+        self.bridge = bridge
+        # Bytes waiting for the event socket, in the order they were admitted.
+        self.pending = bytearray()
+        # WebSocket frame bounds relative to the beginning of this write queue. Only whole frames
+        # that have not started going out can be removed under pressure from required events.
+        self.websockets = collections.deque()
+        self.offset = 0
+        self.writing = False
+        # While a required frame waits in `pending`: the time by which the app must have taken more.
+        self.deadline = None
+
+    def send_optional(self, encode, *, websocket):
+        """Try an optional event without waiting. True means written or queued.
+
+        Streamed HTTP previews retry if the writer is busy. Ordinary WebSocket events can queue in
+        order within a smaller limit so short bursts do not needlessly lose messages.
+        """
+        if self.bridge.disconnected:
+            return False
+        if self.pending:
+            self.drain()
+            if self.bridge.disconnected or (self.pending and not websocket):
+                return False
+        frame = encode()
+        if frame is None:
+            return False
+        data = frame + b"\n"
+        if self.pending:
+            return self._queue_websocket(data)
+        try:
+            written = self._write_now(data)
+        except (BlockingIOError, InterruptedError):
+            if not websocket:
+                return False
+            written = 0
+        except OSError:
+            self.bridge.disconnect()
+            return False
+        if written < len(data):
+            if websocket:
+                return self._queue_websocket(data[written:], sent=written)
+            self.pending += data[written:]
+            self._start_writing()
+        return True
+
+    def _queue_websocket(self, data, *, sent=0):
+        if not sent and len(self.pending) + len(data) > WEBSOCKET_OUTGOING_LIMIT:
+            return False
+        start = self.offset + len(self.pending)
+        self.websockets.append((start - sent, start + len(data)))
+        self.pending += data
+        self._start_writing()
+        return True
+
+    def _write_now(self, data):
+        """Write what the event socket takes at once."""
+        fd = self.bridge.connection.fileno()
+        # A socket with a timeout is non-blocking underneath, so os.write never waits on it.
+        return self.bridge.connection.send(data, socket.MSG_DONTWAIT) if os.get_blocking(fd) else os.write(fd, data)
+
+    def drain(self):
+        """The loop's writer: send more of `pending`. True once it has all gone."""
+        if not self.pending:
+            self._stop_writing()
+            return True
+        try:
+            written = self._write_now(self.pending)
+        except (BlockingIOError, InterruptedError):
+            return False
+        except OSError:
+            self.bridge.disconnect()
+            return False
+        del self.pending[:written]
+        if self.websockets:
+            self.offset += written
+            while self.websockets and self.websockets[0][1] <= self.offset:
+                self.websockets.popleft()
+            if not self.websockets:
+                self.offset = 0
+        if self.pending:
+            if written and self.deadline is not None:
+                self._arm_deadline()
+            return False
+        self._stop_writing()
+        self._cancel_deadline()
+        return True
+
+    def _websocket_prefix(self):
+        """Bytes still owed to the peer for a WebSocket frame that already started going out."""
+        if self.websockets:
+            start, end = self.websockets[0]
+            if start < self.offset:
+                return end - self.offset
+        return 0
+
+    def _drop_queued_websockets(self, prefix):
+        """Remove complete waiting WebSocket frames, preserving all other bytes and their order."""
+        if not self.websockets:
+            return
+        kept = bytearray()
+        offset = 0
+        for start, end in self.websockets:
+            if start >= self.offset:
+                kept += self.pending[offset:start - self.offset]
+                offset = end - self.offset
+        kept += self.pending[offset:]
+        self.pending = kept
+        self.websockets.clear()
+        self.offset = 0
+        if prefix:
+            self.websockets.append((-1, prefix))
+        if not self.pending:
+            self._stop_writing()
+            self._cancel_deadline()
+
+    def _arm_deadline(self):
+        self._cancel_deadline()
+        timeout = self.bridge.connection.gettimeout() or 0.25
+        self.deadline = self.bridge.loop.call_later(timeout, self._missed_deadline)
+
+    def _cancel_deadline(self):
+        if self.deadline is not None:
+            self.deadline.cancel()
+            self.deadline = None
+
+    def _missed_deadline(self):
+        self.deadline = None
+        if self.pending:
+            # The app took nothing more within the timeout: as a blocking send would, treat it as gone.
+            self.bridge.disconnect()
+
+    def _start_writing(self):
+        if not self.writing:
+            self.bridge.loop.add_writer(self.bridge.connection.fileno(), self.drain)
+            self.writing = True
+
+    def _stop_writing(self):
+        if self.writing:
+            self.writing = False
+            try:
+                self.bridge.loop.remove_writer(self.bridge.connection.fileno())
+            except Exception:
+                pass
+
+    def send_required(self, frame):
+        data = frame + b"\n"
+        prefix = self._websocket_prefix()
+        if self.websockets and len(self.pending) + len(data) > OUTGOING_LIMIT + prefix:
+            # An ordinary WebSocket backlog must not force the synchronous overflow path.
+            self._drop_queued_websockets(prefix)
+        if self.pending and len(self.pending) + len(data) <= OUTGOING_LIMIT + prefix:
+            # Earlier bytes are still going out. This frame goes behind them on the loop's writer,
+            # never blocking the loop, under the rule a blocking send keeps: the app must take more within
+            # the socket's timeout, or the engine treats it as gone.
+            self.pending += data
+            self._start_writing()
+            if self.deadline is None:
+                self._arm_deadline()
+            self.drain()
+            return
+        try:
+            if self.pending:
+                # This send now owns the queue and applies the socket's timeout itself: the writer's
+                # deadline, armed for frames that are about to go, must not outlive them.
+                self._flush_blocking()
+            self.bridge.connection.sendall(data)
+        except OSError:
+            # A partial frame cannot be retried on this stream.
+            self.bridge.disconnect()
+
+    def discard(self):
+        """Stop the writer and release every queued frame."""
+        self._stop_writing()
+        self._cancel_deadline()
+        self.pending = bytearray()
+        self.websockets.clear()
+        self.offset = 0
+
+    def _flush_blocking(self):
+        pending = self.pending
+        self.discard()
+        if pending:
+            self.bridge.connection.sendall(bytes(pending))
+
+    def finish(self):
+        """Give frames that are still waiting the socket's timeout during shutdown."""
+        try:
+            self._flush_blocking()
+        except OSError:
+            pass
+
+
 class Bridge:
     """The mode-neutral engine: the app's event socket and its commands, complete bodies and their previews,
     and the events of the flows a mode admits. AllAppsBridge and LocalProjectBridge each add their mode's
@@ -282,15 +478,7 @@ class Bridge:
         self.stream_window_waiters = {}
         # Responses under way, by flow ID, from their headers until their response or error hook.
         self.responding = {}
-        # Bytes waiting for the event socket, in the order they were admitted.
-        self.outgoing = bytearray()
-        # WebSocket frame bounds relative to the beginning of this write queue. Only whole frames
-        # that have not started going out can be removed under pressure from required events.
-        self.outgoing_websockets = collections.deque()
-        self.outgoing_offset = 0
-        self.writing = False
-        # While a required frame waits in `outgoing`: the time by which the app must have taken more.
-        self.deadline = None
+        self.event_writer = EventWriter(self)
 
     def load_identity(self):
         self.parent = int(os.environ["MITTEN_PARENT_PID"])
@@ -459,7 +647,7 @@ class Bridge:
         if not new_window and prefix is None:
             return True
         # Avoid rebuilding base64 for a preview when the event socket already owes earlier bytes.
-        if self.outgoing and not self.write_outgoing():
+        if self.event_writer.pending and not self.event_writer.drain():
             return False
         fields = {}
         if new_window and self.take_stream_window_credit(flow_id, len(window.data), terminal):
@@ -597,138 +785,8 @@ class Bridge:
             self.end_preview(key)
 
     def send_optional(self, type_, **fields):
-        """Try an optional event without waiting. True means written or queued.
-
-        Streamed HTTP previews retry if the writer is busy. Ordinary WebSocket events can queue in
-        order within a smaller limit so short bursts do not needlessly lose messages.
-        """
-        websocket = type_ == "websocket"
-        if self.disconnected:
-            return False
-        if self.outgoing:
-            self.write_outgoing()
-            if self.disconnected or (self.outgoing and not websocket):
-                return False
-        frame = encode_frame(self.envelope(type_, **fields))
-        if frame is None:
-            return False
-        data = frame + b"\n"
-        if self.outgoing:
-            return self.queue_websocket(data)
-        try:
-            written = self.write_now(data)
-        except (BlockingIOError, InterruptedError):
-            if not websocket:
-                return False
-            written = 0
-        except OSError:
-            self.disconnect()
-            return False
-        if written < len(data):
-            if websocket:
-                return self.queue_websocket(data[written:], sent=written)
-            self.outgoing = bytearray(data[written:])
-            self.start_writing()
-        return True
-
-    def queue_websocket(self, data, *, sent=0):
-        if not sent and len(self.outgoing) + len(data) > WEBSOCKET_OUTGOING_LIMIT:
-            return False
-        start = self.outgoing_offset + len(self.outgoing)
-        self.outgoing_websockets.append((start - sent, start + len(data)))
-        self.outgoing += data
-        self.start_writing()
-        return True
-
-    def write_now(self, data):
-        """Write what the event socket takes at once."""
-        fd = self.connection.fileno()
-        # A socket with a timeout is non-blocking underneath, so os.write never waits on it.
-        return self.connection.send(data, socket.MSG_DONTWAIT) if os.get_blocking(fd) else os.write(fd, data)
-
-    def write_outgoing(self):
-        """The loop's writer: send more of `outgoing`. True once it has all gone."""
-        if not self.outgoing:
-            self.stop_writing()
-            return True
-        try:
-            written = self.write_now(self.outgoing)
-        except (BlockingIOError, InterruptedError):
-            return False
-        except OSError:
-            self.disconnect()
-            return False
-        del self.outgoing[:written]
-        if self.outgoing_websockets:
-            self.outgoing_offset += written
-            while self.outgoing_websockets and self.outgoing_websockets[0][1] <= self.outgoing_offset:
-                self.outgoing_websockets.popleft()
-            if not self.outgoing_websockets:
-                self.outgoing_offset = 0
-        if self.outgoing:
-            if written and self.deadline is not None:
-                self.arm_deadline()
-            return False
-        self.stop_writing()
-        self.cancel_deadline()
-        return True
-
-    def outgoing_websocket_prefix(self):
-        """Bytes still owed to the peer for a WebSocket frame that already started going out."""
-        if self.outgoing_websockets:
-            start, end = self.outgoing_websockets[0]
-            if start < self.outgoing_offset:
-                return end - self.outgoing_offset
-        return 0
-
-    def drop_queued_websockets(self, prefix):
-        """Remove complete waiting WebSocket frames, preserving all other bytes and their order."""
-        if not self.outgoing_websockets:
-            return
-        kept = bytearray()
-        offset = 0
-        for start, end in self.outgoing_websockets:
-            if start >= self.outgoing_offset:
-                kept += self.outgoing[offset:start - self.outgoing_offset]
-                offset = end - self.outgoing_offset
-        kept += self.outgoing[offset:]
-        self.outgoing = kept
-        self.outgoing_websockets.clear()
-        self.outgoing_offset = 0
-        if prefix:
-            self.outgoing_websockets.append((-1, prefix))
-        if not self.outgoing:
-            self.stop_writing()
-            self.cancel_deadline()
-
-    def arm_deadline(self):
-        self.cancel_deadline()
-        timeout = self.connection.gettimeout() or 0.25
-        self.deadline = self.loop.call_later(timeout, self.missed_deadline)
-
-    def cancel_deadline(self):
-        if self.deadline is not None:
-            self.deadline.cancel()
-            self.deadline = None
-
-    def missed_deadline(self):
-        self.deadline = None
-        if self.outgoing:
-            # The app took nothing more within the timeout: as a blocking send would, treat it as gone.
-            self.disconnect()
-
-    def start_writing(self):
-        if not self.writing:
-            self.loop.add_writer(self.connection.fileno(), self.write_outgoing)
-            self.writing = True
-
-    def stop_writing(self):
-        if self.writing:
-            self.writing = False
-            try:
-                self.loop.remove_writer(self.connection.fileno())
-            except Exception:
-                pass
+        return self.event_writer.send_optional(lambda: encode_frame(self.envelope(type_, **fields)),
+                                               websocket=type_ == "websocket")
 
     @staticmethod
     def preview_live(preview):
@@ -991,35 +1049,7 @@ class Bridge:
         if frame is None:
             self.send("diagnostic", category="oversizedSnapshot")
             return
-        data = frame + b"\n"
-        prefix = self.outgoing_websocket_prefix()
-        if self.outgoing_websockets and len(self.outgoing) + len(data) > OUTGOING_LIMIT + prefix:
-            # An ordinary WebSocket backlog must not force the synchronous overflow path.
-            self.drop_queued_websockets(prefix)
-        if self.outgoing and len(self.outgoing) + len(data) <= OUTGOING_LIMIT + prefix:
-            # Earlier bytes are still going out. This frame goes behind them on the loop's writer,
-            # never blocking the loop, under the rule a blocking send keeps: the app must take more within
-            # the socket's timeout, or the engine treats it as gone.
-            self.outgoing += data
-            self.start_writing()
-            if self.deadline is None:
-                self.arm_deadline()
-            self.write_outgoing()
-            return
-        try:
-            if self.outgoing:
-                # This send now owns the queue and applies the socket's timeout itself: the writer's
-                # deadline, armed for frames that are about to go, must not outlive them.
-                self.stop_writing()
-                self.cancel_deadline()
-                rest, self.outgoing = bytes(self.outgoing), bytearray()
-                self.outgoing_websockets.clear()
-                self.outgoing_offset = 0
-                self.connection.sendall(rest)
-            self.connection.sendall(data)
-        except OSError:
-            # A partial frame cannot be retried on this stream.
-            self.disconnect()
+        self.event_writer.send_required(frame)
 
     def admit_command(self):
         """On the event loop: may the next command start?
@@ -1189,11 +1219,7 @@ class Bridge:
         self.app_gone.set()
         self.clear_stream_windows()
         self.drop_rules()
-        self.stop_writing()
-        self.cancel_deadline()
-        self.outgoing = bytearray()
-        self.outgoing_websockets.clear()
-        self.outgoing_offset = 0
+        self.event_writer.discard()
         if self.spool is not None:
             # No record can reach the app now: open no more body files.
             self.spool.halt()
@@ -1405,13 +1431,5 @@ class Bridge:
                 self.probe.close()
             self.closed.set()
             self.remove_scratch()
-            self.stop_writing()
-            self.cancel_deadline()
-            if self.outgoing:
-                # Frames still waiting behind a preview get the time a blocking send would have.
-                try:
-                    self.connection.sendall(bytes(self.outgoing))
-                except OSError:
-                    pass
-                self.outgoing = bytearray()
+            self.event_writer.finish()
             self.connection.close()

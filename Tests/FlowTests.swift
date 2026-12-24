@@ -841,16 +841,26 @@ final class FlowTests: XCTestCase {
                          id: "retry", initial: TrafficFlow(id: "retry", isLocallySent: true, replayOf: "row-0"))
         store.replayJobs["retry"] = .init(responseBudget: 0)
         store.selectedID = "retry"
+        #if DEBUG
+        let probe = BusyPreview.ApplyProbe(clock: { .init(wall: 0, cpu: nil) })
+        store.busyDiagnosticProbe = probe
+        #endif
         store.apply([], from: session)
+        #if DEBUG
+        XCTAssertEqual(probe.phases.replayScans, 0)
+        #endif
         XCTAssertEqual(store.order, ["row-0"] + (2..<5_000).map { "row-\($0)" } + ["retry"])
         XCTAssertEqual(store.selectedOriginal?.id, "row-0")
-        // Repeated updates must not turn one retained replay into several counted replays.
+        // Repeated updates leave the original replay link intact.
         store.apply((0..<3).map { _ in .event(.init(sessionID: session, type: .response, flowID: "retry", status: 200)) }, from: session)
         store.selectedID = "row-4999"
         store.apply([.event(.init(sessionID: session, type: .request, flowID: "next", started: 5_001))], from: session)
         XCTAssertEqual(store.order, (2..<5_000).map { "row-\($0)" } + ["next"])
         XCTAssertNil(store.flows["retry"])
         XCTAssertNil(store.replayJobs["retry"])
+        #if DEBUG
+        XCTAssertEqual(probe.phases.replayScans, 1)
+        #endif
         XCTAssertEqual(store.evicted, 3)
         // Existing policy can recreate an evicted ID from a full late snapshot, without a replay link.
         store.apply([.event(.init(sessionID: session, type: .response, flowID: "retry", method: "GET",
@@ -899,6 +909,23 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(store.order, (0..<5).map { "fresh-\($0)" })
         XCTAssertEqual(store.evicted, 2)
         XCTAssertNoThrow(try store.snapshot().validate(rowLimit: 5))
+    }
+
+    func testReusedReplayIDSurvivesEvictionOfItsFormerRoot() throws {
+        let store = store(rowLimit: 3)
+        let retry = TrafficFlow(id: "retry", isLocallySent: true, replayOf: "root")
+        let sibling = TrafficFlow(id: "sibling", isLocallySent: true, replayOf: "root")
+        let file = CaptureFile(flows: [retry, TrafficFlow(id: "root"), sibling],
+                               selectedID: sibling.id, filter: "", scope: .all, evicted: 0, released: 0)
+        try store.restore(file, name: "Replays.mitten")
+        store.begin(session, continuingCapture: true)
+        store.apply([.event(.init(sessionID: session, type: .request, flowID: "other"))], from: session)
+        XCTAssertEqual(store.order, ["root", "sibling", "other"])
+        store.selectedID = nil
+        store.apply([.event(.init(sessionID: session, type: .request, flowID: "retry"))], from: session)
+        XCTAssertEqual(store.order, ["other", "retry"])
+        XCTAssertEqual(store.evicted, 3)
+        XCTAssertNoThrow(try store.snapshot().validate(rowLimit: 3))
     }
 
     func testURLPressureEvictsRootAndReplaysInEitherImportedOrder() throws {

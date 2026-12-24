@@ -437,12 +437,15 @@ class SavedRuleTests(unittest.TestCase):
         executable = "/Applications/Parcel.app/Contents/MacOS/Parcel"
         app = dict(mapping, id="app", scope="appPath", executablePath=executable)
         flow = SimpleNamespace(client_conn=SimpleNamespace(id="client"),
-                               request=SimpleNamespace(first_line_format="relative", is_http2=False))
+                               request=SimpleNamespace(first_line_format="relative", is_http2=False, stream=True))
         target = (b"POST", url.encode(), "https", "api.example.test", 443, b"/v1/a%2Fb")
+        mapped = []
+        self.addon.map_remote = lambda _, rule: mapped.append(rule.id)
 
-        def select(target=target, *, buffered=False):
-            selected = self.addon.select_web_rule(flow, target, request_eligible=buffered, at_headers=True)
-            return selected.id if selected else None
+        def select(target=target):
+            mapped.clear()
+            self.addon.apply_web_header_rule(flow, target, simulation_eligible=False)
+            return mapped[0] if mapped else None
 
         self.install(mapping, literal, exact, app)
         self.assertEqual(select(), "exact")

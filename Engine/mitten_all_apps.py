@@ -24,7 +24,7 @@ from mitten_listener import ListenerHooks
 from mitten_policy import Classifier, Policy, PolicyError, routing_actions
 from mitten_spool import body_settings, open_private
 from mitten_bridge import PROVIDER_LIMIT, Bridge, ClientState, FinalTLSChecks
-from mitten_rule_hooks import MAP_SAME_SOCKET_ERROR, RuleHooks
+from mitten_rule_hooks import MAP_SAME_SOCKET_ERROR, RuleHooks, WebRulePhase
 from mitten_tunnels import TunnelRows
 from mitten_websocket import WebSocketHooks, install_websocket_relay
 
@@ -741,7 +741,7 @@ class AllAppsBridge(ListenerHooks, RuleHooks, TunnelRows, WebSocketHooks, Bridge
             if target is not None:
                 state.any_app_target = True
                 # An origin can answer before a streamed upload reaches the request hook.
-                if rule := self.select_web_rule(flow, target, request_eligible=False, header_evidence=True):
+                if rule := self.select_web_rule(flow, target, phase=WebRulePhase.EARLY_RESPONSE):
                     state.early_response_rule = rule
         map_binding = self.development_requestheaders(flow) if self.development_policy else None
         any_app_map = target is not None and self.map_request_form(flow.request)
@@ -807,13 +807,13 @@ class AllAppsBridge(ListenerHooks, RuleHooks, TunnelRows, WebSocketHooks, Bridge
         rewrite = None
         selection_current = deferred is None or deferred == self.rule_generation
         if request_eligible and not scoped and getattr(flow, "response", None) is None and selection_current:
-            rule = self.select_web_rule(flow, target, request_eligible=True, simulation_eligible=deferred_simulation,
-                                        deferred_body=deferred is not None)
+            phase = WebRulePhase.BUFFERED_REQUEST if deferred is None else WebRulePhase.DEFERRED_REQUEST
+            rule = self.select_web_rule(flow, target, phase=phase, simulation_eligible=deferred_simulation)
             if rule is not None and rule.simulation is not None and not self.simulation_eligible(flow):
                 rule = None
             if rule is not None:
                 if rule.simulation is not None and not hidden and not rule.simulation.upload_bytes_per_second:
-                    self.start_simulation(flow, rule, True, target=target, at_headers=False)
+                    self.start_simulation(flow, rule, target=target, phase=phase)
                     state.simulation_head_sent = True
                 elif rule.mock is not None:
                     self.apply_saved_mock(flow, rule)
@@ -825,10 +825,11 @@ class AllAppsBridge(ListenerHooks, RuleHooks, TunnelRows, WebSocketHooks, Bridge
                     else:
                         rewrite = rule
         elif (not hidden and target is not None and not buffered and not scoped
-              and selection_current and self.select_web_rule(flow, target, request_eligible=False) is None):
+              and selection_current
+              and self.select_web_rule(flow, target, phase=WebRulePhase.UNBUFFERED_RESPONSE) is None):
             # A request-only rewrite may explain why it could not act, but cannot displace
             # a rule eligible to act on the response to this upload.
-            rewrite = self.select_web_rule(flow, target, request_eligible=True, request_rewrite_only=True)
+            rewrite = self.select_web_rule(flow, target, phase=WebRulePhase.REQUEST_REWRITE_NOTICE)
         if not hidden:
             fields = {"anyAppMockEligible": True} if request_eligible else {}
             if self.development_policy:

@@ -37,8 +37,8 @@ final class FlowStore {
     @ObservationIgnored private(set) var order: [String] = []
     @ObservationIgnored private var canSearchOrderByStart = true
     @ObservationIgnored private(set) var flows: [String: TrafficFlow] = [:]
-    /// Exact retained replay count; ordinary captures need no replay-link scan during eviction.
-    @ObservationIgnored private var replayCount = 0
+    @ObservationIgnored private var rowRetention = RowRetention()
+    var urlBytes: Int { rowRetention.urlBytes }
     @ObservationIgnored var rows: [String: TrafficRow] = [:]
     @ObservationIgnored private var nextArrival = 1
     @ObservationIgnored let columnValues = TrafficColumnValues()
@@ -212,7 +212,6 @@ final class FlowStore {
     private(set) var mountedStream: StreamSelection?
     @ObservationIgnored private var webSocketBytes = 0
     @ObservationIgnored private var webSocketMessages = 0
-    @ObservationIgnored private(set) var urlBytes = 0
     @ObservationIgnored private var ruleEvictions: RuleEvictions
     /// The presentation's spool directory, when the engine keeps complete bodies.
     @ObservationIgnored private(set) var bodies: BodySpool?
@@ -597,7 +596,7 @@ final class FlowStore {
         columnValues.clear()
         headerSnapshotRevision &+= 1
         flows.removeAll(keepingCapacity: true)
-        replayCount = 0
+        rowRetention = RowRetention()
         settledBodyAvailability.removeAll(keepingCapacity: true)
         rows.removeAll(keepingCapacity: true)
         nextArrival = 1
@@ -617,7 +616,6 @@ final class FlowStore {
         mountedStream = nil
         webSocketBytes = 0
         webSocketMessages = 0
-        urlBytes = 0
         completeBodies = .none
         storedBytes = 0
         storedIDs.removeAll()
@@ -732,14 +730,13 @@ final class FlowStore {
             order.append(flow.id)
             rowChanges.all = true
             flows[flow.id] = flow
-            if flow.replayOf != nil { replayCount += 1 }
+            rowRetention.record(flow)
             updateRow(for: flow)
             previewBytes += size(flow)
             if size(flow) > 0 { previewIDs.insert(flow.id) }
             streamPreviewBytes += flow.streamPreviewSize
             webSocketBytes += flow.webSocket?.payloadBytes ?? 0
             webSocketMessages += flow.webSocket?.messages.count ?? 0
-            urlBytes += flow.url?.utf8.count ?? 0
             adjustScope(flow.appScope, by: 1)
             adjustScope(flow.domainScope, by: 1)
         }
@@ -1213,7 +1210,7 @@ final class FlowStore {
         previewBytes += size(flow) - (previous.map(size) ?? 0)
         if size(flow) > 0 { previewIDs.insert(id) }
         else { previewIDs.remove(id) }
-        urlBytes += (flow.url?.utf8.count ?? 0) - (previous?.url?.utf8.count ?? 0)
+        rowRetention.record(flow, replacing: previous)
         let orderChanged = previous == nil || previous?.started != flow.started
         if orderChanged {
             if previous != nil, let index = order.firstIndex(of: id) { order.remove(at: index) }
@@ -1228,7 +1225,6 @@ final class FlowStore {
         metadataFilterMembership.removeValue(forKey: id)
         // Membership can change without the row changing, so every upsert counts as a touch.
         rowChanges.touched.append(id)
-        if previous == nil, flow.replayOf != nil { replayCount += 1 }
         flowChanged(id, .message)
         connectionTest?.observation?.observe(flow, event: event, inserted: previous == nil)
         cliObserver?.observe(flow, event: event, inserted: previous == nil)
@@ -1457,69 +1453,51 @@ final class FlowStore {
         if !fits(), let root { release(root) }
     }
 
-    /// Drops the oldest rows until the row and URL limits hold, keeping the selected row and the original it
-    /// replays. One pass over the order however many rows go, so a batch at the limit stays cheap.
+    /// Evict a prefix, sparing the selection and its original. Only removing an original
+    /// with retained replays can leave holes beyond that prefix.
     private func evictOldestRows() {
-        let selectedRoot = self.selectedRoot
-        var replays: [String: [String]] = [:]
-        if replayCount > 0 {
+        let root = selectedRoot
+        var prefixEnd = 0
+        var protected: [String] = []
+        var removedReplays = false
+        for (index, id) in order.enumerated() {
+            guard flows.count > rowLimit || urlBytes > urlLimit else { break }
+            prefixEnd = index + 1
+            if id == selectedID || id == root {
+                protected.append(id)
+                continue
+            }
+            // A replay later in the order may already have gone with its original.
+            guard removeFlow(id, evicted: true) else { continue }
+            evicted.countUp()
+            if let replays = rowRetention.takeReplays(of: id) {
+                removedReplays = true
+                for replay in replays {
+                    if removeFlow(replay, evicted: true) { evicted.countUp() }
+                }
+            }
+        }
+        if removedReplays {
             #if DEBUG
             busyDiagnosticProbe?.phases.replayScans += 1
             #endif
-            for id in order {
-                if let root = flows[id]?.replayOf { replays[root, default: []].append(id) }
-            }
-        }
-        guard replays.isEmpty else {
-            var removed = Set<String>()
-            for id in order {
-                guard order.count - removed.count > rowLimit || urlBytes > urlLimit else { break }
-                guard id != selectedID, id != selectedRoot, !removed.contains(id) else { continue }
-                // Evict dependent replays with their root, so retained links always resolve.
-                for removedID in [id] + (replays[id] ?? []) where removed.insert(removedID).inserted {
-                    if removeFlow(removedID, evicted: true) {
-                        evicted.countUp()
-                    }
-                }
-            }
-            order.removeAll { removed.contains($0) }
-            return
-        }
-        // Without replays each row goes by its position alone, so nothing hashes the whole order.
-        var positions: [Int] = []
-        for (index, id) in order.enumerated() {
-            guard order.count - positions.count > rowLimit || urlBytes > urlLimit else { break }
-            guard id != selectedID, id != selectedRoot else { continue }
-            positions.append(index)
-            if removeFlow(id, evicted: true) {
-                evicted.countUp()
-            }
-        }
-        guard let first = positions.first, let last = positions.last else { return }
-        if last - first + 1 == positions.count {
-            order.removeSubrange(first...last)
+            order.removeAll { flows[$0] == nil }
         } else {
-            var kept: [String] = []
-            kept.reserveCapacity(order.count - positions.count)
-            var next = 0
-            for (index, id) in order.enumerated() {
-                if next < positions.count, positions[next] == index { next += 1 } else { kept.append(id) }
-            }
-            order = kept
+            order.replaceSubrange(..<prefixEnd, with: protected)
         }
     }
 
     @discardableResult
     private func removeFlow(_ id: String, evicted: Bool = false) -> Bool {
+        guard let removed = flows.removeValue(forKey: id) else { return false }
         connectionTest?.observation?.removed(id)
         cliObserver?.remove(id)
         rows.removeValue(forKey: id)
         metadataFilterMembership.removeValue(forKey: id)
         rowChanges.removed.append(id)
-        guard let removed = flows.removeValue(forKey: id) else { return false }
         flowChanged(id, .message)
         contentMatches.remove(id)
-        if removed.replayOf != nil { replayCount -= 1 }
+        rowRetention.remove(removed)
         if evicted, sessionID != nil, removed.tunnel == nil, !removed.isLocallySent {
             ruleEvictions.insert(id)
         }
@@ -1531,7 +1509,6 @@ final class FlowStore {
         streamWindowBytes -= streamHistories.removeValue(forKey: id)?.data.count ?? 0
         webSocketBytes -= removed.webSocket?.payloadBytes ?? 0
         webSocketMessages -= removed.webSocket?.messages.count ?? 0
-        urlBytes -= removed.url?.utf8.count ?? 0
         storedBytes -= storedSize(removed)
         storedIDs.remove(id)
         // Completion releases the reservation after its writer has closed and the file is gone.
@@ -1557,6 +1534,31 @@ final class FlowStore {
         }
         flows[id] = flow
         flowChanged(id, .preview)
+    }
+}
+
+/// Row costs and dependencies are independent of table order. An imported replay
+/// can precede its original, and only a new row can introduce a replay link.
+private struct RowRetention {
+    private(set) var urlBytes = 0
+    private var replaysByRoot: [String: Set<String>] = [:]
+
+    mutating func record(_ flow: TrafficFlow, replacing previous: TrafficFlow? = nil) {
+        urlBytes += (flow.url?.utf8.count ?? 0) - (previous?.url?.utf8.count ?? 0)
+        if previous == nil, let root = flow.replayOf {
+            replaysByRoot[root, default: []].insert(flow.id)
+        }
+    }
+
+    mutating func remove(_ flow: TrafficFlow) {
+        urlBytes -= flow.url?.utf8.count ?? 0
+        guard let root = flow.replayOf else { return }
+        replaysByRoot[root]?.remove(flow.id)
+        if replaysByRoot[root]?.isEmpty == true { replaysByRoot[root] = nil }
+    }
+
+    mutating func takeReplays(of root: String) -> Set<String>? {
+        replaysByRoot.removeValue(forKey: root)
     }
 }
 

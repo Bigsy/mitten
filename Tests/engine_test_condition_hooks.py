@@ -20,6 +20,7 @@ try:
     from mitten_common import CommandError
     from mitten_flow_state import flow_state
     from mitten_policy import Policy
+    from mitten_rule_hooks import WebRulePhase
     from mitten_simulation_transport import AdmissionHook, install_simulation_transport
 finally:
     sys.path.pop(0)
@@ -205,7 +206,7 @@ class ConditionHooksTests(unittest.TestCase):
         flow = self.flow()
         self.addon.requestheaders(flow)
         self.assertIn(flow.id, self.addon.simulations)
-        self.assertTrue(self.addon.simulations[flow.id].at_headers)
+        self.assertIs(self.addon.simulations[flow.id].phase, WebRulePhase.BUFFERED_HEADERS)
         self.assertIsNone(flow_state(flow).deferred_generation)
 
     def test_mixed_body_and_header_candidates_keep_compatible_simulation_fallback(self):
@@ -217,7 +218,7 @@ class ConditionHooksTests(unittest.TestCase):
         flow = self.flow(b'{"operationName":"Other"}')
         self.admit(flow)
         active = self.addon.simulations[flow.id]
-        self.assertFalse(active.at_headers)
+        self.assertIs(active.phase, WebRulePhase.DEFERRED_REQUEST)
         self.assertEqual(active.rule.id, fallback["id"])
         self.assertEqual(self.addon.simulation_attempts[fallback["id"]], 1)
         self.assertEqual(set(active.condition_results.values()), {True, False})

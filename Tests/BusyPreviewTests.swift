@@ -344,10 +344,17 @@ final class BusyPreviewTests: XCTestCase {
                                  refusedAt: refused, beforeTail: { try spool.write(orphan.name, contents: bytes) },
                                  afterTail: { _, _ in fullyWritten.signal() }, onRefusal: {
             XCTAssertEqual(fullyWritten.wait(timeout: .now() + 8), .success)
+            // Terminal delivery can bypass the held acknowledgement. Check before the
+            // refusal callback returns and permits that delivery to settle the spool.
+            do {
+                let contents = try spool.open(orphan.name).readAll()
+                XCTAssertEqual(contents, bytes)
+            } catch {
+                XCTFail("Could not read the orphan before settlement: \(error)")
+            }
         })
         await run.advance()
         await fulfillment(of: [run.tailMilestone], timeout: 8)
-        XCTAssertEqual(try spool.open(orphan.name).readAll(), bytes)
         store.setFilter("status:5xx")
         let reveal = SavedFilterReveal()
         reveal.apply("status:4xx", to: store)

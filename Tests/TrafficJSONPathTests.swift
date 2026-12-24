@@ -45,6 +45,51 @@ final class TrafficJSONPathTests: XCTestCase {
         }
     }
 
+    func testSelectionResolvesSharedPrefixesInInputOrder() throws {
+        let body = #"{"items":[{"é":1,"e\u0301":2},null],"extra":true}"#
+        let locations = [#"$.items[0]["e\u0301"]"#, "$", "$.items[1]", "$.items",
+                         #"$.items[0]["\u00e9"]"#, #"$["items"][0]["é"]"#,
+                         "$.items[2]", "$.items[0]", "$.items.id"]
+        let selection = TrafficJSONPath.Selection(try locations.map { try XCTUnwrap(TrafficJSONPath($0)) })
+
+        let cells = try selection.values(in: body)
+        XCTAssertEqual(cells.map(\.text), ["2", "Object", "null", "Array", "1", "1", "—", "Object", "—"])
+        XCTAssertEqual(cells.map(\.hasMatch), [true, true, true, true, true, true, false, true, false])
+        XCTAssertEqual(cells[4], cells[5])
+    }
+
+    func testSelectionReportsWholeDocumentErrorsForEveryPath() throws {
+        let selection = TrafficJSONPath.Selection(try ["$.a", "$.b", "$.missing"].map {
+            try XCTUnwrap(TrafficJSONPath($0))
+        })
+        let tooDeep = String(repeating: "[", count: JSONLimits.depth) + "1" + String(repeating: "]", count: JSONLimits.depth)
+        let cases = [(#"{"a":1,"b":2} trailing"#, "Invalid JSON"),
+                     (#"{"a":1,"b":2,"other":[true,]}"#, "Invalid JSON"),
+                     (#"{"a":1,"b":2,"other":{"x":1,"\u0078":2}}"#, "Ambiguous"),
+                     ("{\"a\":1,\"b\":2,\"other\":\(tooDeep)}", "Limit"),
+                     (#"{"a":1,"b":2}"# + String(repeating: " ", count: BodyPair.byteLimit), "Limit")]
+        for (body, expected) in cases {
+            let cells = try selection.values(in: body)
+            XCTAssertEqual(cells.map(\.text), Array(repeating: expected, count: 3))
+            XCTAssertFalse(cells.contains(where: \.hasMatch))
+        }
+    }
+
+    func testCancelledSelectionThrows() async throws {
+        let selection = TrafficJSONPath.Selection(try ["$.a", "$.b"].map {
+            try XCTUnwrap(TrafficJSONPath($0))
+        })
+        let task = Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try selection.values(in: #"{"a":1,"b":2}"#)
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {
+        }
+    }
+
     func testRootScalarsAndContainers() throws {
         for (body, expected) in [("null", "null"), ("true", "true"), ("false", "false"), (#""""#, "Empty"),
                                  (#""a\u0062c""#, "abc"), ("{}", "Object"), ("[]", "Array"),
