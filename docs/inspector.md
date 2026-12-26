@@ -12,7 +12,7 @@ The sample contains two orders. Try these searches one at a time.
 | `status:4xx body:"must be positive"` | The rejected order |
 | `status:201` | The successful replay |
 
-Use `port:3000` to show requests to one destination port, such as a [watched localhost port](development-mocks.md#watch-a-localhost-port).
+Use `port:3000` to show requests to one destination port, such as a [watched localhost port](development-mocks.md#watch-a-localhost-port). Use `host:localhost:3000` to match both the host name and the exact port. Bracket IPv6 addresses, as in `host:[::1]:3000`.
 
 Combine terms to narrow the results. `header:` searches header names and values on both sides of an exchange. `body:` searches retained text previews, so it can miss a match further into a large body. For example, use `header:x-request-id` to find exchanges with a request ID.
 
@@ -28,7 +28,7 @@ Mitten reads up to 4 MiB of decoded text per HTTP request or response in the bac
 
 The search bar counts bodies that passed your other filters, including those in rows with no match. **Partial** means only a prefix or a preview of uncertain length was searched. **Unavailable** means Mitten couldn't read the body. **Skipped** includes binary and unsupported content. If any count appears, there may be more matches outside the searched text.
 
-Choose **Cancel** during a scan or **End Search** afterwards to remove only the `fullbody:` terms. Native recordings and saved filters keep the filter text. Clear sensitive terms before saving. Include complete bodies when saving a recording to search beyond its previews later.
+Choose **Cancel** during a scan or **End Search** afterwards to remove only the `fullbody:` terms. Native recordings and saved filters keep the filter text. If the filter exceeds 64 KiB of UTF-8 text, the save panel warns that the recording will omit it. The live filter stays in place. Clear sensitive terms before saving. Include complete bodies when saving a recording to search beyond its previews later.
 
 ### Trace This Value
 
@@ -59,7 +59,7 @@ Select an HTTP exchange and click the duration at the right of the inspector hea
 
 **Reused** means Mitten saw an earlier response on that upstream connection. On a plain HTTP upstream, the TLS lane shows **Not used**. A [Map Remote](development-mocks.md#map-remote) destination can use a different transport from the source URL. The waterfall uses the actual upstream when available.
 
-**Unknown** means the recording lacks evidence for the phase. For example, a connection can open before the request begins, or concurrent HTTP/2 streams can share setup. HAR imports, local replays and synthetic responses may have only an elapsed time. Native recordings retain observed timing information in both save modes. These measurements describe the proxy’s view of the exchange. Client rendering time and separate DNS timing are unavailable.
+**Unknown** means the recording lacks evidence for the phase. For example, a connection can open before the request begins, or concurrent HTTP/2 streams can share setup. HAR imports, local replays and synthetic responses may have only an elapsed time. Native recordings retain observed timing information in both save modes. HAR export maps the request read, wait and response transfer to send, wait and receive. Overlap counts once, under receive. Complete TCP and TLS setup measurements appear separately in `_mittenTCPConnect` and `_mittenTLSHandshake` in milliseconds. When measurements are missing, the timing comment explains which intervals are included in wait. These measurements describe the proxy’s view of the exchange. Client rendering time and separate DNS timing are unavailable.
 
 ## Resize a sheet
 

@@ -311,7 +311,8 @@ enum BodyLoader {
     /// The engine's rule for text previews, plus newline-delimited JSON.
     static func isText(_ mime: String) -> Bool {
         mime.isEmpty || mime.hasPrefix("text/") || mime.hasSuffix("+json") || mime.hasSuffix("+xml")
-            || ["application/json", "application/graphql", "application/edn", "application/xml", "application/javascript", "application/x-www-form-urlencoded",
-                "application/x-ndjson"].contains(mime)
+            || ["application/json", "application/graphql", "application/edn", "application/xml", "application/javascript",
+                "application/x-www-form-urlencoded"].contains(mime)
+            || StreamFormat.isNDJSON(mime)
     }
 }

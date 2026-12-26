@@ -4,6 +4,26 @@ import XCTest
 
 @MainActor
 final class ReplayStoredBodyTests: XCTestCase {
+    func testBoundUTF8PreviewReplaysOnlyItsOriginalBytesWithOrWithoutAStoredBody() throws {
+        let body = "café"
+        for binding in [Header("Content-Digest", "sha-256=:fixture:"), Header("Authorization", "Signature fixture")] {
+            for hasSpool in [true, false] {
+                let message = MessageSnapshot(headers: [Header("Content-Type", "text/plain"), binding],
+                                              body: .init(kind: .text, text: body, truncated: false, replayUTF8: true),
+                                              stored: hasSpool ? .init(bytes: body.utf8.count, complete: true) : nil)
+                let flow = TrafficFlow(id: "signed", method: "POST", url: "https://parcel.test/", request: message)
+                let input = try ReplayInput(flow, hasSpool: hasSpool)
+                var draft = try input.loadDraft(from: nil)
+                XCTAssertEqual(draft.unchangedBodyBytes, body.utf8.count)
+                XCTAssertTrue(draft.wireReason?.contains("signature") == true)
+                XCTAssertEqual(try draft.prepared().httpBody, Data(body.utf8))
+                XCTAssertTrue(try CurlCommand(input, from: nil).text.contains(Data(body.utf8).base64EncodedString()))
+                draft.body = "cafe\u{301}"
+                XCTAssertThrowsError(try draft.prepared())
+            }
+        }
+    }
+
     func testStoredEligibilityNeedsFinalMetadataAndNeverOpensTheSpool() throws {
         let spool = try SpoolFixture(self).spool()
         let store = FlowStore()

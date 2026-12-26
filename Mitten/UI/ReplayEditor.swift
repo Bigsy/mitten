@@ -96,11 +96,11 @@ struct ReplayEditor: View {
                         .disabled(sendTask != nil)
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    if let wire = draft.wire {
+                    if let bytes = draft.unchangedBodyBytes {
                         FieldLabel("Body", hint: "unchanged")
-                        Text("\(StoredBody.size(wire.request.stored.bytes)) of captured bytes")
+                        Text("\(StoredBody.size(bytes)) of captured bytes")
                             .foregroundStyle(Theme.secondary)
-                        if let coding = wire.coding {
+                        if let coding = draft.wire?.coding {
                             Text("Managed Content-Encoding: \(coding)").foregroundStyle(Theme.secondary)
                         }
                         if let reason = draft.wireReason { Text(reason).foregroundStyle(Theme.secondary) }

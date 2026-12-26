@@ -796,7 +796,11 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
 
     async def test_newline_delimited_json_streams_are_previewed_as_text(self):
         addon = self.make_bridge()
-        mime = "application/x-ndjson"
+        for mime in ("application/x-ndjson", "application/ndjson", "application/jsonl"):
+            with self.subTest(mime=mime):
+                self.check_json_lines_preview(addon, mime)
+
+    def check_json_lines_preview(self, addon, mime):
         content_type = f"{mime}; charset=utf-8"
         line = '{"item":"café"}\n'.encode()
         prefix = line * 3 + b'{"item":"'
@@ -807,8 +811,8 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         addon.responseheaders(flow)
         response.stream = True
         self.assertEqual(response.stream(wire), wire)
-        [preview] = self.previews()
-        self.assertEqual(preview["flowID"], flow.id)
+        [preview] = [event for event in self.previews() if event["flowID"] == flow.id]
+        addon.unfollow(flow.id)
         self.assertEqual(preview["response"]["body"], {
             "kind": "text", "mime": mime, "contentType": content_type,
             "byteCount": len(wire), "text": prefix.decode(),

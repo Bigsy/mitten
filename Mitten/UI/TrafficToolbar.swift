@@ -355,7 +355,7 @@ struct TrafficToolbar: View {
 private struct FilterSyntaxHelp: View {
     private static let fields: [(name: String, detail: String)] = [
         ("app:", "The originating app or process, matching part of its name. app:Mitten matches composed requests and their replays."),
-        ("host:", "Part of a host name. The port and path are not included."),
+        ("host:", "Part of a host name, optionally followed by an exact port, e.g. host:localhost:3000."),
         ("port:", "The exact destination port, such as 3000."),
         ("method:", "The full method, such as POST."),
         ("status:", "A three-digit code or class, such as 422 or 4xx."),

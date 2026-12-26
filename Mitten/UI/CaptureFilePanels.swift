@@ -113,11 +113,14 @@ enum CaptureFilePanels {
     }
 
     static func saveCapture(named name: String, estimate: (withBodies: Int, withoutBodies: Int), includesHAR: Bool = false,
-                            defaults: UserDefaults = .standard) -> (panel: NSSavePanel, options: SaveCaptureOptions) {
+                            omitsFilter: Bool = false, defaults: UserDefaults = .standard) -> (panel: NSSavePanel, options: SaveCaptureOptions) {
         let panel = NSSavePanel()
         panel.directoryURL = directory(for: .saveCapture, defaults: defaults)
         panel.title = "Save Mitten Capture"
         panel.message = "Saves retained requests, headers, previews, WebSocket messages and notes, including filtered rows. Check the box to include retained HTTP body bytes. Captures can contain passwords, tokens and personal information."
+        if omitsFilter {
+            panel.message += " The current filter exceeds \(ByteSize.text(CaptureFile.filterLimit)) and will be omitted."
+        }
         let filename = name as NSString
         panel.nameFieldStringValue = filename.pathExtension.lowercased() == "har"
             ? filename.deletingPathExtension + ".mitten" : name

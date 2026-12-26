@@ -10,15 +10,16 @@ enum StreamFormat: String, Codable, Sendable {
         }
     }
 
+    static func isNDJSON(_ mime: String) -> Bool {
+        ["application/x-ndjson", "application/ndjson", "application/jsonl"].contains(mime)
+    }
+
     static func of(_ message: MessageSnapshot) -> Self? {
         let type = BodyRequest.mediaType(of: BodyRequest.contentType(of: message)
                                          ?? message.body?.mime ?? message.streamPreview?.mime)
         guard type.charset == nil || ["utf-8", "utf8"].contains(type.charset ?? "") else { return nil }
-        switch type.mime {
-        case "text/event-stream": return .sse
-        case "application/x-ndjson", "application/ndjson", "application/jsonl": return .ndjson
-        default: return nil
-        }
+        if type.mime == "text/event-stream" { return .sse }
+        return isNDJSON(type.mime) ? .ndjson : nil
     }
 }
 

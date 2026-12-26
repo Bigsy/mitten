@@ -20,6 +20,7 @@ struct CaptureFile: Codable, Sendable {
     static let headerCountLimit = MessageLimits.headerCount
     static let headerBytesLimit = MessageLimits.headerBytes
     static let formatName = "com.hedworth.mitten.capture"
+    static let filterLimit = 64 * 1024
     static let fieldLimit = 64 * 1024
     var format = Self.formatName
     var version = Self.previewVersion
@@ -38,7 +39,7 @@ struct CaptureFile: Codable, Sendable {
                   streamPreviewLimit: Int = FlowStore.defaultStreamPreviewLimit) throws {
         guard format == Self.formatName else { throw CaptureFileError.invalid }
         guard version == Self.previewVersion || version == Self.bodyVersion else { throw CaptureFileError.version(version) }
-        guard flows.count <= rowLimit, filter.utf8.count <= 64 * 1024,
+        guard flows.count <= rowLimit, filter.utf8.count <= Self.filterLimit,
               evicted >= 0, released >= 0, valid(target), valid(scope),
               (title?.utf8.count ?? 0) <= 4096 else { throw CaptureFileError.invalid }
         var ids = Set<String>()

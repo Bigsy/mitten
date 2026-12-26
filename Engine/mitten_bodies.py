@@ -4,6 +4,8 @@ import zlib
 
 from mitten_common import BODY_LIMIT, safe_text
 
+NDJSON_TYPES = ("application/x-ndjson", "application/ndjson", "application/jsonl")
+
 # The most one content coding of a stacked pair may produce on the way to a preview.
 PREVIEW_STAGE = 1024 * 1024
 # A preview follows at most this many gzip members.
@@ -37,7 +39,7 @@ def response_stream_format(headers):
     mime = content_type.split(";", 1)[0].strip().lower()
     if mime == "text/event-stream":
         format_ = "sse"
-    elif mime in ("application/x-ndjson", "application/ndjson", "application/jsonl"):
+    elif mime in NDJSON_TYPES:
         format_ = "ndjson"
     else:
         return None
@@ -226,8 +228,7 @@ def describe_body(headers, raw, streaming=False):
     is_text = (not mime or mime.startswith("text/") or mime.endswith(("+json", "+xml"))
                or mime in ("application/json", "application/graphql", "application/edn", "application/xml", "application/javascript",
                            "application/x-www-form-urlencoded")
-               # Streams of JSON lines are text too, as the app reads complete bodies.
-               or (streaming and mime == "application/x-ndjson"))
+               or (streaming and mime in NDJSON_TYPES))
     if is_text:
         media = Message()
         media["Content-Type"] = content_type

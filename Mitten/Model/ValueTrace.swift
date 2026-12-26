@@ -194,7 +194,7 @@ enum ValueTrace {
             let preview = message.retainedPreview
             let type = BodyRequest.contentType(of: message) ?? preview?.contentType ?? preview?.mime
             let mime = BodyRequest.mediaType(of: type).mime
-            if ["application/x-ndjson", "text/jsonl"].contains(mime) { return .jsonLines }
+            if StreamFormat.isNDJSON(mime) || mime == "text/jsonl" { return .jsonLines }
             return mime.hasSuffix("+json") || ["application/json", "text/json"].contains(mime)
                 ? .json : .plain
         }

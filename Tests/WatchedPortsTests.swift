@@ -176,6 +176,23 @@ final class WatchedPortsTests: LiveCaptureTestCase {
         }
     }
 
+    func testHostAndPortSuggestionsMatchTheTrafficTheyOfferToWatch() {
+        for host in ["localhost", "127.0.0.1", "[::1]"] {
+            let filter = "host:\(host):3000 method:POST"
+            XCTAssertEqual(LocalhostPort.named(in: filter), 3000)
+            let query = TrafficQuery(filter)
+            var flow = TrafficFlow(id: "test", method: "POST", url: "http://\(host):3000/orders")
+            XCTAssertTrue(query.matches(flow, target: nil), filter)
+            flow.url = "http://\(host):30001/orders"
+            XCTAssertFalse(query.matches(flow, target: nil))
+            flow.url = "http://parcel.test:3000/?next=\(host):3000"
+            XCTAssertFalse(query.matches(flow, target: nil))
+        }
+        let secure = TrafficFlow(id: "test", url: "https://api.parcel.test/orders")
+        XCTAssertTrue(TrafficQuery("host:parcel.test:443").matches(secure, target: nil))
+        XCTAssertFalse(TrafficQuery("host:parcel.test:65536").matches(secure, target: nil))
+    }
+
     func testThePortFilterMatchesTheDestinationPort() {
         func flow(_ url: String) -> TrafficFlow {
             var flow = TrafficFlow(id: url)

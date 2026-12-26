@@ -1,6 +1,9 @@
 import Foundation
 
 extension FlowStore {
+    // A partial query can mean something different. Leave the live search alone and omit it in full.
+    var omitsCaptureFilter: Bool { filter.utf8.count > CaptureFile.filterLimit }
+
     private func snapshot(includingBodies: Bool) -> CaptureFile {
         let retained = order.compactMap { id -> TrafficFlow? in
             guard var flow = flows[id] else { return nil }
@@ -26,7 +29,7 @@ extension FlowStore {
         return CaptureFile(version: includingBodies ? CaptureFile.bodyVersion : CaptureFile.previewVersion,
                            target: target, title: target == nil ? captureTitle : nil, flows: retained,
                            selectedID: selectedID.flatMap { flows[$0] == nil ? nil : $0 },
-                           filter: filter, scope: scope,
+                           filter: omitsCaptureFilter ? "" : filter, scope: scope,
                            evicted: evicted, released: released)
     }
 

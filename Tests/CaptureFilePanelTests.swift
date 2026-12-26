@@ -15,6 +15,30 @@ final class CaptureFilePanelTests: XCTestCase {
         XCTAssertTrue(options.sizeLabel.stringValue.contains(StoredBody.size(8 << 10)))
     }
 
+    func testOversizedFilterIsOmittedOnlyFromTheRecording() async throws {
+        let capture = CaptureSession()
+        let store = capture.store
+        store.begin("test")
+        store.apply([.event(.init(sessionID: "test", type: .request, flowID: "row", method: "GET",
+                                  url: "https://parcel.test/"))], from: "test")
+        let url = try makeTemporaryDirectory().appendingPathComponent("Filter.mitten")
+        let exact = String(repeating: "é", count: CaptureFile.filterLimit / 2)
+        for filter in [exact, exact + "x"] {
+            store.setFilter(filter)
+            let over = filter != exact
+            let panel = CaptureFilePanels.saveCapture(named: "Filter.mitten", estimate: store.captureSizeEstimate(),
+                                                       omitsFilter: store.omitsCaptureFilter).panel
+            XCTAssertEqual(panel.message.contains("will be omitted"), over)
+            for include in [false, true] {
+                try await capture.saveCapture(to: url, includingBodies: include)
+                let reopened = try CaptureFile.read(from: url).capture
+                XCTAssertEqual(reopened.filter, over ? "" : filter)
+                XCTAssertEqual(reopened.flows.map(\.id), ["row"])
+                XCTAssertEqual(store.filter, filter)
+            }
+        }
+    }
+
     func testQueuedPanelActionsCannotOutliveTheirWindow() async throws {
         let capture = CaptureSession()
         PreviewFixture.seed(capture.store)

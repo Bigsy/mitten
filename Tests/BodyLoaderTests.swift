@@ -30,6 +30,19 @@ final class BodyLoaderTests: XCTestCase {
         fixture = try SpoolFixture(self)
     }
 
+    func testStoredJSONLinesUseTheSameMediaTypesAsLiveStreams() throws {
+        let text = "{\"id\":1}\n"
+        let bytes = Data(text.utf8)
+        for mime in ["application/x-ndjson", "application/ndjson", "application/jsonl"] {
+            let message = MessageSnapshot(headers: [Header("Content-Type", mime + "; charset=utf-8")],
+                                          body: .init(kind: .binary, mime: mime),
+                                          stored: .init(bytes: bytes.count, complete: true))
+            XCTAssertEqual(StreamFormat.of(message), .ndjson)
+            let request = try XCTUnwrap(BodyRequest(flowID: "stream", side: .response, message: message))
+            XCTAssertEqual(try BodyLoader.load(request, source: WireBytes(bytes)).searchText, text, mime)
+        }
+    }
+
     private func message(_ record: StoredRecord, preview: BodyPreview, type: String = "application/json") -> MessageSnapshot {
         var headers = [Header("Content-Type", type)]
         if let encoding = record.encoding { headers.append(Header("Content-Encoding", encoding)) }

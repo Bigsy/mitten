@@ -82,13 +82,51 @@ struct HARExport {
         }
     }
 
+    /// HAR's additive phases cannot represent overlapping upload, connection setup and response.
+    /// Use the inspector's validated spans and keep setup as separate, non-additive measurements.
+    private static func timings(for flow: TrafficFlow) -> Object {
+        let waterfall = RequestTimingWaterfall(flow)
+        let total = waterfall.elapsed ?? 0
+        var fields: Object = [:]
+        var requestEnd: Double?
+        var responseStart: Double?
+        for lane in waterfall.lanes {
+            guard case .measured(let span, let clipped) = lane.measurement else { continue }
+            switch lane.phase {
+            case .requestRead: requestEnd = span.upperBound
+            case .responseTransfer:
+                if span.upperBound == total { responseStart = span.lowerBound }
+            case .tcpConnect, .tlsHandshake:
+                if !clipped {
+                    let key = lane.phase == .tcpConnect ? "_mittenTCPConnect" : "_mittenTLSHandshake"
+                    fields[key] = (span.upperBound - span.lowerBound) * 1000
+                }
+            case .wait: break
+            }
+        }
+
+        let response = responseStart ?? total
+        let send = min(requestEnd ?? 0, response)
+        fields["send"] = send * 1000
+        fields["wait"] = (response - send) * 1000
+        fields["receive"] = (total - response) * 1000
+        switch (requestEnd, responseStart) {
+        case (nil, nil): fields["comment"] = "Individual phases unavailable. HAR wait holds the elapsed time."
+        case (nil, _): fields["comment"] = "Request end unavailable. HAR wait includes the request read."
+        case (_, nil): fields["comment"] = "Response timing unavailable. HAR wait includes the response transfer."
+        case let (request?, response?) where request > response:
+            fields["comment"] = "The response began during upload. Overlap is counted only in receive."
+        default: fields["comment"] = "Send measures the request read at the proxy. Setup can overlap send or wait."
+        }
+        return fields
+    }
+
     private func writeEntry(for flow: TrafficFlow, formatter: ISO8601DateFormatter, to file: FileHandle,
                             openBody: ((BodyRequest) throws -> WireSource?)?) throws {
         var notes: [String] = []
         let started = flow.started.flatMap { (0..<253402300799).contains($0) ? $0 : nil }
         if started == nil { notes.append("Start time unavailable. The Unix epoch is a placeholder.") }
-        let interval = flow.started.flatMap { start in flow.ended.map { ($0 - start) * 1000 } }
-        let duration = interval.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        let duration = flow.milliseconds
         if duration == nil { notes.append("Duration unavailable.") }
         if flow.method == nil { notes.append("Request method unavailable.") }
         if flow.methodTruncated { notes.append("Request method truncated.") }
@@ -107,8 +145,7 @@ struct HARExport {
         if flow.error != nil { notes.append(redacted ? "Request failed." : "Request failed: " + (flow.error ?? "")) }
         if flow.interrupted { notes.append("Request interrupted.") }
         if flow.isPending { notes.append("Request pending at export.") }
-        let timings: Object = ["send": 0, "wait": duration ?? 0, "receive": 0,
-                               "comment": "Mitten records total elapsed time only. HAR wait holds that interval."]
+        let timings = Self.timings(for: flow)
         var entry: Object = ["startedDateTime": formatter.string(from: Date(timeIntervalSince1970: started ?? 0)),
                              "time": duration ?? 0, "cache": Object(), "timings": timings]
         if !notes.isEmpty { entry["comment"] = notes.joined(separator: " ") }

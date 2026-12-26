@@ -12,6 +12,9 @@ struct ReplayDraft: Identifiable, Sendable {
     var headers: String
     var body: String
     private(set) var wire: ReplayWire?
+    // Attested UTF-8 previews can be replayed without a spool, even in a preview-only recording.
+    fileprivate var boundPreview: String?
+    var unchangedBodyBytes: Int? { wire?.request.stored.bytes ?? boundPreview?.utf8.count }
     fileprivate(set) var wireReason: String?
     private(set) var bodyLimit = BodyPreview.limit
     var source: ReplaySource?
@@ -153,6 +156,10 @@ struct ReplayDraft: Identifiable, Sendable {
             }
         }
         try validateSize()
+        if let boundPreview, !body.utf8.elementsEqual(boundPreview.utf8) {
+            try reject("A digest or signature covers the captured body. Replay it unchanged.")
+        }
+        if wire != nil && !body.isEmpty { try reject("An unchanged body cannot include edited text.") }
         guard bodyBytes == 0 || !["GET", "HEAD"].contains(method.uppercased()) else {
             try reject("GET and HEAD bodies cannot be sent faithfully by this transport.")
         }
@@ -231,9 +238,13 @@ struct ReplayInput: Equatable, Sendable {
     let wire: ReplayWire?
 
     var draft: ReplayDraft {
-        ReplayDraft(originalID: originalID, method: method, url: url,
-                    headers: wire == nil ? headers : headers.filter { $0.name.lowercased() != "content-encoding" },
-                    body: body, wire: wire)
+        let fields = wire == nil ? headers : headers.filter { $0.name.lowercased() != "content-encoding" }
+        var draft = ReplayDraft(originalID: originalID, method: method, url: url, headers: fields, body: body, wire: wire)
+        if bindsRepresentation {
+            if wire == nil { draft.boundPreview = body }
+            draft.wireReason = "A digest or signature covers the captured representation."
+        }
+        return draft
     }
 
     var framedEmpty: Bool {
@@ -340,8 +351,6 @@ struct ReplayInput: Equatable, Sendable {
             } catch let failure as BodyDecoder.Failure {
                 unchanged.wireReason = failure.label
             }
-        } else {
-            unchanged.wireReason = "A digest or signature covers the captured representation."
         }
         for remaining in index..<reader.chunkCount { _ = try Self.readChunk(reader, remaining) }
         return unchanged

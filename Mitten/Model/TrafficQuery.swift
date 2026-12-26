@@ -3,7 +3,7 @@ import Foundation
 /// Parsed once per edit and shared by row filtering and selection reconciliation.
 struct TrafficQuery: Sendable {
     private enum Term: Hashable, Sendable {
-        case text(String), app(String), host(String), method(String)
+        case text(String), app(String), host(String, port: Int?), method(String)
         case status(ClosedRange<Int>)
         case port(Int)
         case invalid
@@ -88,7 +88,13 @@ struct TrafficQuery: Sendable {
             guard !value.isEmpty else { return nil }
             switch field {
             case "app": return .app(value)
-            case "host": return .host(value)
+            case "host":
+                // A bracketed IPv6 literal can carry a port. Never split a bare IPv6 address.
+                if let parts = value.wholeMatch(of: #/(\[[^\]]+\]|[^:]+):([0-9]+)/#) {
+                    guard let port = Int(parts.2), (1...65535).contains(port) else { return .invalid }
+                    return .host(String(parts.1), port: port)
+                }
+                return .host(value, port: nil)
             case "port": return Int(value).flatMap { (1...65535).contains($0) ? .port($0) : nil } ?? .invalid
             case "method": return .method(value)
             case "system":
@@ -219,16 +225,16 @@ struct TrafficQuery: Sendable {
             case .app(let value):
                 return flow.appNames(target: target)
                     .contains { $0.range(of: value, options: .caseInsensitive) != nil }
-            case .host(let value):
+            case .host(let value, let port):
                 guard let url = flow.url, let components = URLComponents(string: url) else { return false }
+                if let port, port != Self.destinationPort(flow, components) { return false }
                 // Accept both the wire spelling (punycode) and the readable Unicode hostname.
                 return [components.encodedHost, components.host].compactMap { $0 }
                     .contains { $0.range(of: value, options: .caseInsensitive) != nil }
             case .port(let value):
                 if let port = flow.tunnel?.port { return port == value }
                 guard let url = flow.url, let components = URLComponents(string: url) else { return false }
-                let secure = ["https", "wss"].contains(components.scheme?.lowercased())
-                return (components.port ?? (secure ? 443 : 80)) == value
+                return Self.destinationPort(flow, components) == value
             case .method(let value):
                 return flow.method?.lowercased() == value
             case .status(let range):
@@ -252,6 +258,11 @@ struct TrafficQuery: Sendable {
             $0.matches(flow.request, cancelled: cancelled) || $0.matches(flow.response, cancelled: cancelled)
         }) else { return false }
         return !searchesFullBodies || matchFullBody(fullBodyTerms)
+    }
+
+    private static func destinationPort(_ flow: TrafficFlow, _ components: URLComponents) -> Int {
+        let secure = ["https", "wss"].contains(components.scheme?.lowercased())
+        return flow.tunnel?.port ?? components.port ?? (secure ? 443 : 80)
     }
 
     private static func tokenize(_ query: String) -> [Token] {

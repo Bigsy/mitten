@@ -27,6 +27,31 @@ final class HARExportTests: HARExportTestCase {
         ]
     }
 
+    func testExportTimingPartitionsElapsedTimeWithoutDoubleCounting() throws {
+        let url = try makeTemporaryDirectory().appendingPathComponent("timing.har")
+        var flow = TrafficFlow(id: "timed", method: "POST", url: "https://parcel.test/",
+                               started: 100, ended: 101, status: 200)
+        func check(_ timing: RequestTiming?, _ expected: [Double], tcp: Double? = nil, tls: Double? = nil) throws {
+            flow.timing = timing
+            try HARExport(flows: [flow]).write(to: url)
+            let entry = try XCTUnwrap(entries(Data(contentsOf: url)).first)
+            let timings = try XCTUnwrap(entry["timings"] as? Object)
+            let values = try ["send", "wait", "receive"].map { try XCTUnwrap(timings[$0] as? Double) }
+            XCTAssertEqual(timings["_mittenTCPConnect"] as? Double, tcp)
+            XCTAssertEqual(timings["_mittenTLSHandshake"] as? Double, tls)
+            XCTAssertEqual(values, expected)
+            XCTAssertEqual(values.reduce(0, +), entry["time"] as? Double)
+        }
+        try check(.init(requestEnd: 100.125, responseStart: 100.375, responseEnd: 101,
+                        connectStart: 100, tcpEstablished: 100.25, tlsEstablished: 100.375),
+                  [125, 250, 625], tcp: 250, tls: 125)
+        try check(.init(requestEnd: 100.5, responseStart: 100.375, responseEnd: 101), [375, 0, 625])
+        try check(.init(responseStart: 100.375, responseEnd: 101), [0, 375, 625])
+        try check(.init(requestEnd: 100.5, responseStart: 102, responseEnd: 101), [500, 500, 0])
+        try check(.init(requestEnd: 100.125, responseEnd: 101), [125, 875, 0])
+        try check(nil, [0, 1000, 0])
+    }
+
     func testReopenedFilteredExportRemovesSecretsAcrossRepresentations() throws {
         let directory = try makeTemporaryDirectory()
         let store = FlowStore()

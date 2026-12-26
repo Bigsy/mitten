@@ -203,7 +203,8 @@ extension TrafficWindow {
               let window = launch.inspectorWindow else { return }
         let (panel, options) = CaptureFilePanels.saveCapture(named: store.openedFileName ?? "Capture.mitten",
                                                             estimate: store.captureSizeEstimate(),
-                                                            includesHAR: store.flows.values.contains(where: \.importedFromHAR))
+                                                            includesHAR: store.flows.values.contains(where: \.importedFromHAR),
+                                                            omitsFilter: store.omitsCaptureFilter)
         let generation = capture.windowGeneration
         let presentation = store.presentationID
         filePanelVisible = true
