@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import Synchronization
 import XCTest
 @testable import Mitten
 
@@ -34,15 +35,15 @@ final class TrafficPerformanceTests: XCTestCase {
         XCTAssertTrue(store.hasVisibleRows)
 
         for batch in 0..<10 {
-            var fired = 0
+            let fired = Mutex(0)
             withObservationTracking {
                 _ = store.hasRows
                 _ = store.hasVisibleRows
                 _ = store.retainedCount
                 _ = store.visibleCount
-            } onChange: { fired += 1 }
+            } onChange: { fired.withLock { $0 += 1 } }
             store.apply((0..<5).flatMap { exchange(20 + batch * 5 + $0) }, from: session)
-            XCTAssertEqual(fired, 0, "batch \(batch) republished an unchanged count")
+            XCTAssertEqual(fired.withLock { $0 }, 0, "batch \(batch) republished an unchanged count")
         }
         XCTAssertEqual(store.retainedCount, 20)
         XCTAssertEqual(store.evicted, 50)
@@ -51,10 +52,10 @@ final class TrafficPerformanceTests: XCTestCase {
 
     func testEmptinessStillPublishesWhenTheLastRowGoesAndTheFirstArrives() {
         let store = store()
-        var fired = 0
-        withObservationTracking { _ = store.hasRows } onChange: { fired += 1 }
+        let fired = Mutex(0)
+        withObservationTracking { _ = store.hasRows } onChange: { fired.withLock { $0 += 1 } }
         store.apply(exchange(0), from: session)
-        XCTAssertEqual(fired, 1)
+        XCTAssertEqual(fired.withLock { $0 }, 1)
         XCTAssertTrue(store.hasRows)
         XCTAssertTrue(store.hasVisibleRows)
         store.setFilter("status:5xx")
@@ -73,36 +74,36 @@ final class TrafficPerformanceTests: XCTestCase {
         store.setFilter("status:5xx")
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-3"])
 
-        var fired = 0
+        let fired = Mutex(0)
         func track() {
-            withObservationTracking { _ = store.visibleRows } onChange: { fired += 1 }
+            withObservationTracking { _ = store.visibleRows } onChange: { fired.withLock { $0 += 1 } }
         }
         track()
         store.apply((10..<20).flatMap { exchange($0) }, from: session)
-        XCTAssertEqual(fired, 0, "hidden rows arrived, and the shown rows were republished")
+        XCTAssertEqual(fired.withLock { $0 }, 0, "hidden rows arrived, and the shown rows were republished")
         XCTAssertEqual(store.retainedCount, 20)
 
         // A new match, a shown row changing, and a hidden row starting to match each publish.
         store.apply(exchange(20, status: 500), from: session)
-        XCTAssertEqual(fired, 1)
+        XCTAssertEqual(fired.withLock { $0 }, 1)
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-3", "flow-20"])
         track()
         store.apply([.event(.init(sessionID: session, type: .response, flowID: "flow-3", ended: 3.5, status: 502))], from: session)
-        XCTAssertEqual(fired, 2)
+        XCTAssertEqual(fired.withLock { $0 }, 2)
         XCTAssertEqual(store.visibleRows.first?.statusCode, 502)
         track()
         store.apply([.event(.init(sessionID: session, type: .response, flowID: "flow-4", ended: 4.5, status: 500))], from: session)
-        XCTAssertEqual(fired, 3)
+        XCTAssertEqual(fired.withLock { $0 }, 3)
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-3", "flow-4", "flow-20"])
 
         // A shown row that stops matching leaves, and evicting a shown row publishes too.
         track()
         store.apply([.event(.init(sessionID: session, type: .response, flowID: "flow-4", ended: 4.6, status: 200))], from: session)
-        XCTAssertEqual(fired, 4)
+        XCTAssertEqual(fired.withLock { $0 }, 4)
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-3", "flow-20"])
         track()
         store.apply((21..<45).flatMap { exchange($0) }, from: session)
-        XCTAssertEqual(fired, 5, "evicting flow-3 changes what is shown")
+        XCTAssertEqual(fired.withLock { $0 }, 5, "evicting flow-3 changes what is shown")
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-20"])
 
         // Clearing the filter shows every retained row, in order.
@@ -116,12 +117,12 @@ final class TrafficPerformanceTests: XCTestCase {
         store.apply(exchange(0, host: "one.test") + exchange(1, host: "two.test"), from: session)
         store.setScope(try XCTUnwrap(TrafficScope.domain("https://one.test")))
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-0"])
-        var fired = 0
-        withObservationTracking { _ = store.visibleRows } onChange: { fired += 1 }
+        let fired = Mutex(0)
+        withObservationTracking { _ = store.visibleRows } onChange: { fired.withLock { $0 += 1 } }
         store.apply(exchange(2, host: "two.test"), from: session)
-        XCTAssertEqual(fired, 0)
+        XCTAssertEqual(fired.withLock { $0 }, 0)
         store.apply(exchange(3, host: "one.test"), from: session)
-        XCTAssertEqual(fired, 1)
+        XCTAssertEqual(fired.withLock { $0 }, 1)
         XCTAssertEqual(store.visibleRows.map(\.id), ["flow-0", "flow-3"])
         // A row moving into the scope by a host change is shown without a refilter.
         store.apply([.event(.init(sessionID: session, type: .request, flowID: "flow-1", method: "GET",
@@ -156,11 +157,11 @@ final class TrafficPerformanceTests: XCTestCase {
         XCTAssertEqual(store.totals.summary, "1 of 2 shown")
 
         try await Task.sleep(for: FlowStore.totalsInterval)
-        var published = 0
-        withObservationTracking { _ = store.totals } onChange: { published += 1 }
+        let published = Mutex(0)
+        withObservationTracking { _ = store.totals } onChange: { published.withLock { $0 += 1 } }
         store.apply(exchange(2, status: 500, host: "other.test"), from: session)
 
-        XCTAssertEqual(published, 1)
+        XCTAssertEqual(published.withLock { $0 }, 1)
         XCTAssertEqual(store.totals.summary, "2 requests")
         XCTAssertEqual(store.totals.evicted, 1)
         assertSidebarPublished(store)
@@ -174,10 +175,10 @@ final class TrafficPerformanceTests: XCTestCase {
         XCTAssertEqual(store.totals.retained, 20)
         XCTAssertEqual(store.totals.summary, "20 requests")
 
-        var published = 0
+        let published = Mutex(0)
         func track() {
             withObservationTracking { _ = store.totals } onChange: {
-                published += 1
+                published.withLock { $0 += 1 }
                 Task { @MainActor in track() }
             }
         }
@@ -188,12 +189,12 @@ final class TrafficPerformanceTests: XCTestCase {
             XCTAssertEqual(store.domainEntries.first?.count, 20)
             await Task.yield()
         }
-        XCTAssertLessThanOrEqual(published, 1, "ten batches in a row published totals for each")
+        XCTAssertLessThanOrEqual(published.withLock { $0 }, 1, "ten batches in a row published totals for each")
         try await Task.sleep(for: FlowStore.totalsInterval + .milliseconds(150))
         XCTAssertEqual(store.totals.evicted, 50, "the last change is always published")
         XCTAssertEqual(store.totals.summary, store.countSummary)
         assertSidebarPublished(store)
-        XCTAssertLessThanOrEqual(published, 2)
+        XCTAssertLessThanOrEqual(published.withLock { $0 }, 2)
     }
 
     private func assertSidebarPublished(_ store: FlowStore, file: StaticString = #filePath, line: UInt = #line) {
@@ -213,20 +214,20 @@ final class TrafficPerformanceTests: XCTestCase {
         let domain = try XCTUnwrap(store.domainEntries.first?.scope)
         XCTAssertEqual(store.scopeTallies[domain], 5)
 
-        var listChanges = 0
-        var tallyChanges = 0
-        withObservationTracking { _ = store.sidebarScopes } onChange: { listChanges += 1 }
-        withObservationTracking { _ = store.scopeTallies } onChange: { tallyChanges += 1 }
+        let listChanges = Mutex(0)
+        let tallyChanges = Mutex(0)
+        withObservationTracking { _ = store.sidebarScopes } onChange: { listChanges.withLock { $0 += 1 } }
+        withObservationTracking { _ = store.scopeTallies } onChange: { tallyChanges.withLock { $0 += 1 } }
         store.apply((5..<10).flatMap { exchange($0) }, from: session)
         try await Task.sleep(for: FlowStore.totalsInterval + .milliseconds(150))
-        XCTAssertEqual(listChanges, 0, "a new count rebuilt the sidebar list")
-        XCTAssertEqual(tallyChanges, 1)
+        XCTAssertEqual(listChanges.withLock { $0 }, 0, "a new count rebuilt the sidebar list")
+        XCTAssertEqual(tallyChanges.withLock { $0 }, 1)
         XCTAssertEqual(store.scopeTallies[domain], 10)
 
         // The first observation is still waiting: the counts alone never changed the list.
         store.apply(exchange(10, host: "other.test"), from: session)
         try await Task.sleep(for: FlowStore.totalsInterval + .milliseconds(150))
-        XCTAssertEqual(listChanges, 1)
+        XCTAssertEqual(listChanges.withLock { $0 }, 1)
         XCTAssertEqual(store.sidebarScopes.domains.map(\.key), ["api.parcel.test", "other.test"])
         assertSidebarPublished(store)
     }
@@ -239,14 +240,14 @@ final class TrafficPerformanceTests: XCTestCase {
         XCTAssertEqual(store.totals.retained, 3)
 
         store.setPresentationVisible(false)
-        var published = 0
-        withObservationTracking { _ = store.totals } onChange: { published += 1 }
-        withObservationTracking { _ = store.scopeTallies } onChange: { published += 1 }
+        let published = Mutex(0)
+        withObservationTracking { _ = store.totals } onChange: { published.withLock { $0 += 1 } }
+        withObservationTracking { _ = store.scopeTallies } onChange: { published.withLock { $0 += 1 } }
         for batch in 0..<4 {
             store.apply(exchange(3 + batch), from: session)
             try await Task.sleep(for: FlowStore.totalsInterval)
         }
-        XCTAssertEqual(published, 0, "a hidden window published totals")
+        XCTAssertEqual(published.withLock { $0 }, 0, "a hidden window published totals")
         XCTAssertEqual(store.totals.retained, 3)
         XCTAssertEqual(store.retainedCount, 7, "the store's own count is never delayed")
 
@@ -257,9 +258,9 @@ final class TrafficPerformanceTests: XCTestCase {
 
         // A window hidden with nothing waiting publishes nothing when it is shown again.
         store.setPresentationVisible(false)
-        withObservationTracking { _ = store.totals } onChange: { published += 1 }
+        withObservationTracking { _ = store.totals } onChange: { published.withLock { $0 += 1 } }
         store.setPresentationVisible(true)
-        XCTAssertEqual(published, 2)
+        XCTAssertEqual(published.withLock { $0 }, 2)
     }
 
     /// A cell draws itself. A hosted SwiftUI view per cell is what made each new row cost milliseconds.
@@ -349,7 +350,7 @@ final class TrafficPerformanceTests: XCTestCase {
         func install(_ id: String) throws {
             let info = contents.appendingPathComponent("Info.plist")
             try? FileManager.default.removeItem(at: info)
-            try XCTUnwrap(NSDictionary(dictionary: ["CFBundleIdentifier": id, "CFBundleName": "Parcel"]).write(to: info, atomically: false) ? true : nil)
+            _ = try XCTUnwrap(NSDictionary(dictionary: ["CFBundleIdentifier": id, "CFBundleName": "Parcel"]).write(to: info, atomically: false) ? true : nil)
         }
         XCTAssertEqual(AppIdentity.resolve(path: executable).identity, "path:" + executable, "no Info.plist yet")
         try install("test.parcel.one")

@@ -185,7 +185,7 @@ final class SavedMockBodyStore: @unchecked Sendable {
         }
 
         return try withStoreLock(LOCK_EX) {
-            let (current, key) = try prepareLocked()
+            let (current, key) = try prepareLocked(alwaysLoadKey: index.usesKey)
             guard current.revision == revision else { throw Failure.snapshotChanged }
             guard index.usesKey || !current.index.usesKey else { throw Failure.invalidSnapshot }
             guard !index.usesKey || key != nil else { throw Failure.missingKey }
@@ -255,16 +255,13 @@ final class SavedMockBodyStore: @unchecked Sendable {
         Snapshot(data: data, revision: .init(digest: data.map { SHA256.hash(data: $0) }), index: index)
     }
 
-    private func prepareLocked() throws -> (snapshot: Snapshot, key: SymmetricKey?) {
+    private func prepareLocked(alwaysLoadKey: Bool = false) throws -> (snapshot: Snapshot, key: SymmetricKey?) {
         let current = try loadLocked()
         // An earlier process may have renamed v2 and lost its directory sync. Reestablish
         // durability before relying on the new snapshot to remove anything.
         try checkpoint(.syncRecovery)
         try rules.sync()
-        let key = try loadKey()
-        if key == nil {
-            guard !current.index.usesKey, try !hasEncryptedFiles() else { throw Failure.missingKey }
-        }
+        let key = try recoveryKey(for: current.index, alwaysLoadKey: alwaysLoadKey)
         try sweepDrafts()
         try sweepBodies(keeping: Set(current.index.bodies.map(\.name)))
         for name in try rules.entries where name.hasPrefix(Self.scratchPrefix)
@@ -272,6 +269,14 @@ final class SavedMockBodyStore: @unchecked Sendable {
             try rules.unlink(name)
         }
         return (current, key)
+    }
+
+    private func recoveryKey(for index: Index, alwaysLoadKey: Bool) throws -> SymmetricKey? {
+        // A write that needs the key must check for an item even before the first body is saved.
+        if alwaysLoadKey, let key = try loadKey() { return key }
+        guard try index.usesKey || hasEncryptedFiles() else { return nil }
+        guard !alwaysLoadKey, let key = try loadKey() else { throw Failure.missingKey }
+        return key
     }
 
     private func loadKey() throws -> SymmetricKey? {
@@ -286,7 +291,7 @@ final class SavedMockBodyStore: @unchecked Sendable {
 
     private func stageKey(for revision: Snapshot.Revision) throws -> SymmetricKey {
         try withStoreLock(LOCK_EX) {
-            let (current, key) = try prepareLocked()
+            let (current, key) = try prepareLocked(alwaysLoadKey: true)
             guard current.revision == revision else { throw Failure.snapshotChanged }
             if let key { return key }
             let created: SymmetricKey

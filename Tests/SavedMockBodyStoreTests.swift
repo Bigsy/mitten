@@ -93,6 +93,48 @@ final class SavedMockBodyStoreTests: XCTestCase {
         return (reference, result)
     }
 
+    func testFreshAndMetadataOnlyStoreCanRecoverAndSaveWithLockedKeychain() throws {
+        keys.locked = true
+        let storage = try store()
+        let empty = try storage.recover()
+        XCTAssertNil(empty.data)
+
+        let data = try document([], usesKey: false, label: "metadata only")
+        let saved = try storage.commit(data, basedOn: empty.revision)
+        let reopened = try store()
+        XCTAssertEqual(try reopened.recover().revision, saved.revision)
+        let draft = try reopened.makeDraft(reserving: 0, basedOn: saved.revision)
+        XCTAssertNil(try draft.stage { _ in (.complete, .editable) })
+        try draft.cancel()
+
+        let edited = try document([], usesKey: false, label: "updated metadata")
+        _ = try reopened.commit(edited, basedOn: saved.revision)
+        XCTAssertEqual(try reopened.recover().data, edited)
+        XCTAssertEqual(keys.creates, 0)
+    }
+
+    func testFirstStagingReusesAnExistingKeyAfterRejectingMalformedKey() throws {
+        keys.key = SymmetricKey(size: .bits128)
+        let storage = try store()
+        let initial = try storage.recover()
+        let data = Data([42])
+        let draft = try storage.makeDraft(reserving: data.count, basedOn: initial.revision)
+        defer { try? draft.cancel() }
+
+        XCTAssertThrowsError(try stage(data, in: draft)) {
+            XCTAssertEqual($0 as? Store.Failure, .keychainUnavailable)
+        }
+        XCTAssertEqual(keys.creates, 0)
+
+        keys.key = SymmetricKey(size: .bits256)
+        let reference = try stage(data, in: draft)
+        _ = try storage.commit(document([reference]), basedOn: initial.revision, installing: [draft])
+        var received = Data()
+        try storage.read(reference) { received.append($0) }
+        XCTAssertEqual(received, data)
+        XCTAssertEqual(keys.creates, 0)
+    }
+
     func testExactBinaryRoundTripAtBodyLimitAndMetadataOnlyReuse() throws {
         let first = try store()
         let initial = try first.load()
