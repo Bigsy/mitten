@@ -152,6 +152,23 @@ final class TrafficHeaderColumnTests: XCTestCase {
         XCTAssertEqual(query.value(flow: flow).spokenValue, "No HTTP query parameters.")
     }
 
+    func testQueryColumnsDecodeEachCapturedFieldIndependently() throws {
+        let column = try XCTUnwrap(TrafficCustomColumn(source: .query, name: "order id"))
+        for other in ["broken=%", "x=a b", "q=café", "x=%GG", "☃"] {
+            let url = "https://parcel.test/?\(other)&order%20id=a%26b+c=d&order%20id=next#ignored"
+            let value = column.value(flow: TrafficFlow(id: "mixed", url: url))
+            XCTAssertEqual(value.text, "a&b+c=d", other)
+            XCTAssertEqual(value.repeats, 1, other)
+        }
+        for malformed in ["%", "%2", "%GH", "%FF"] {
+            let url = "https://parcel.test/?order%20id=\(malformed)&order%20id=valid"
+            let value = column.value(flow: TrafficFlow(id: "broken", url: url))
+            XCTAssertFalse(value.hasMatch)
+            XCTAssertEqual(value.repeats, 1)
+            XCTAssertEqual(value.spokenValue, "Query parameter value could not be decoded.")
+        }
+    }
+
     func testQueryColumnsDoNotPresentTruncatedLastFieldAsComplete() throws {
         let column = try XCTUnwrap(TrafficCustomColumn(source: .query, name: "id"))
         var flow = TrafficFlow(id: "query", url: "https://parcel.test/?id=a&id=%", urlTruncated: true)

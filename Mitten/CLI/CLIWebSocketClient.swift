@@ -72,7 +72,6 @@ enum CLIWebSocketClient {
               let connection = previous.connections.first, previous.messages.isEmpty, !previous.more, !previous.gap else {
             throw CLIClient.Failure.incompatible
         }
-        let deadline = now() + .seconds(seconds)
         var request = initial
         request.after = start
 
@@ -82,13 +81,11 @@ enum CLIWebSocketClient {
         }
 
         try emit(previous, first: true)
+        let deadline = now() + .seconds(seconds)
         do {
             while previous.more || previous.connections.first?.state == "open" {
-                if !previous.more {
-                    let delay = max(.zero, min(.milliseconds(250), now().duration(to: deadline)))
-                    if delay > .zero { sleep(delay) }
-                }
-                let finalObservation = now() >= deadline
+                let interval: Duration = previous.more ? .zero : .milliseconds(250)
+                let finalObservation = try CLIClient.waitForWatchPoll(until: deadline, interval: interval, now: now, sleep: sleep)
                 let next = try send(request)
                 guard let cursor = next.cursor, let after = request.after, cursor >= after,
                       !next.more || cursor > after,

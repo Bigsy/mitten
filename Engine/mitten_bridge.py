@@ -244,6 +244,8 @@ class EventWriter:
         self.websockets = collections.deque()
         self.offset = 0
         self.writing = False
+        # Bytes through the last required frame, excluding later optional WebSocket messages.
+        self.required_end = 0
         # While a required frame waits in `pending`: the time by which the app must have taken more.
         self.deadline = None
 
@@ -315,12 +317,15 @@ class EventWriter:
                 self.websockets.popleft()
             if not self.websockets:
                 self.offset = 0
-        if self.pending:
-            if written and self.deadline is not None:
+        if self.required_end:
+            self.required_end = max(0, self.required_end - written)
+            if not self.required_end:
+                self._cancel_deadline()
+            elif written and self.deadline is not None:
                 self._arm_deadline()
+        if self.pending:
             return False
         self._stop_writing()
-        self._cancel_deadline()
         return True
 
     def _websocket_prefix(self):
@@ -362,10 +367,12 @@ class EventWriter:
             self.deadline = None
 
     def _missed_deadline(self):
-        self.deadline = None
-        if self.pending:
-            # The app took nothing more within the timeout: as a blocking send would, treat it as gone.
-            self.bridge.disconnect()
+        # The loop itself may have been busy while the peer made room. Try once without waiting.
+        before = self.required_end
+        if before:
+            self.drain()
+            if self.required_end == before:
+                self.bridge.disconnect()
 
     def _start_writing(self):
         if not self.writing:
@@ -386,15 +393,16 @@ class EventWriter:
         if self.websockets and len(self.pending) + len(data) > OUTGOING_LIMIT + prefix:
             # An ordinary WebSocket backlog must not force the synchronous overflow path.
             self._drop_queued_websockets(prefix)
-        if self.pending and len(self.pending) + len(data) <= OUTGOING_LIMIT + prefix:
-            # Earlier bytes are still going out. This frame goes behind them on the loop's writer,
-            # never blocking the loop, under the rule a blocking send keeps: the app must take more within
-            # the socket's timeout, or the engine treats it as gone.
+        if len(self.pending) + len(data) <= OUTGOING_LIMIT + prefix:
+            # Even the first frame may exceed the socket buffer. Use a progress deadline
+            # instead of giving the peer one sendall timeout to read the entire frame.
             self.pending += data
-            self._start_writing()
-            if self.deadline is None:
-                self._arm_deadline()
+            self.required_end = len(self.pending)
             self.drain()
+            if self.pending:
+                self._start_writing()
+                if self.deadline is None:
+                    self._arm_deadline()
             return
         try:
             if self.pending:
@@ -411,6 +419,7 @@ class EventWriter:
         self._stop_writing()
         self._cancel_deadline()
         self.pending = bytearray()
+        self.required_end = 0
         self.websockets.clear()
         self.offset = 0
 

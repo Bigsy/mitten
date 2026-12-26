@@ -80,7 +80,7 @@ Set `id` to a connection’s `id` from the list. These aliases last for one gran
 
 List, messages and search return up to 20 rows by default. Use `--limit 1` through `--limit 100`. If `more` is true, pass the returned `cursor` as `--after` on the same command. Large payloads can shorten a page. A `gap` indicates missing sequences, including [evicted messages](inspector.md#what-the-recording-keeps).
 
-**Watching.** Wait for the first record before reproducing an issue. It reports the current cursor. Subsequent observations include new messages, breakpoint changes and closure. Choose a timeout of 1–60 seconds. The default is 30. Use `--jsonl` to stream records, or read the default JSON array after completion. Drain stdout and check the exit code. A detected gap or an unfinished page at timeout returns 8.
+**Watching.** Wait for the first record before reproducing an issue. It reports the current cursor. Subsequent observations include new messages, breakpoint changes and closure. Choose a timeout of 1–60 seconds. The default is 30. The watch interval starts after the first record is written. Use `--jsonl` to stream records, or read the default JSON array after completion. Drain stdout and check the exit code. A detected gap, unfinished page at timeout or missed final poll returns 8. If a slow reply or output write prevents the final poll, treat the records as partial coverage.
 
 ### Send and pause WebSocket messages
 

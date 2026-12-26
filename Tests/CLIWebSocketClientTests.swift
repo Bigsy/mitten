@@ -160,6 +160,41 @@ final class CLIWebSocketClientTests: XCTestCase {
         }
     }
 
+    func testSlowReadinessWriteStillGetsTheFullWatchInterval() {
+        let start = ContinuousClock.now
+        var instant = start
+        var polls: [Duration] = []
+        let result = invoke(["ws", "watch", alias, "--timeout", "1", "--jsonl"],
+                            now: { instant }, sleep: { instant += $0 }, onWrite: { instant += .seconds(2) }) { _, _ in
+            polls.append(start.duration(to: instant))
+            return self.page(cursor: 0)
+        }
+        XCTAssertEqual(result.code, 0)
+        XCTAssertEqual(polls.count, 5)
+        XCTAssertEqual(polls.last, .seconds(3))
+    }
+
+    func testDelayedWebSocketObservationDoesNotCatchUpAfterTimeout() throws {
+        for blockedWrite in [false, true] {
+            var instant = ContinuousClock.now
+            var calls = 0
+            let result = invoke(["ws", "watch", alias, "--timeout", "1"],
+                                now: { instant }, sleep: { instant += $0 }, onWrite: {
+                if blockedWrite && calls == 2 { instant += .seconds(2) }
+            }) { _, _ in
+                calls += 1
+                if calls == 1 { return self.page(cursor: 0) }
+                if !blockedWrite { instant += .seconds(2) }
+                return self.page(cursor: 1, messages: [self.message(1)], more: blockedWrite)
+            }
+            XCTAssertEqual(calls, 2)
+            XCTAssertEqual(result.code, 8)
+            XCTAssertTrue(result.diagnostic.contains("partial"))
+            let pages = try JSONDecoder().decode([CLIWebSocketReply].self, from: Data(result.output.utf8))
+            XCTAssertEqual(pages.map(\.cursor), [0, 1])
+        }
+    }
+
     func testMutationTransportFailureIsUnconfirmedWithoutRetry() {
         var calls = 0
         let result = invoke(["ws", "send", alias, "--text", "PRIVATE"]) { _, _ in
@@ -193,6 +228,7 @@ final class CLIWebSocketClientTests: XCTestCase {
 
     private func invoke(_ arguments: [String], readGrant: (String) throws -> String = { _ in "grant token" },
                         now: () -> ContinuousClock.Instant = { .now }, sleep: (Duration) -> Void = { _ in },
+                        onWrite: () -> Void = {},
                         call: (CLIWebSocketRequest, String) throws -> CLIWebSocketReply) ->
     (code: Int32, output: String, diagnostic: String) {
         var output = Data()
@@ -200,7 +236,7 @@ final class CLIWebSocketClientTests: XCTestCase {
         let code = CLIClient.run(arguments, grantFromEnvironment: "/env grant", readGrant: readGrant, call: { _, _, _ in
             XCTFail("A WebSocket command reached the general CLI transport")
             return .init(error: "denied")
-        }, callWebSocket: call, write: { output.append($0) }, diagnose: { diagnostic += $0 }, now: now, sleep: sleep)
+        }, callWebSocket: call, write: { output.append($0); onWrite() }, diagnose: { diagnostic += $0 }, now: now, sleep: sleep)
         return (code, String(decoding: output, as: UTF8.self), diagnostic)
     }
 }

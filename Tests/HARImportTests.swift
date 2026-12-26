@@ -281,6 +281,23 @@ final class HARImportTests: XCTestCase {
         XCTAssertEqual(spoolNames(root), [spool.id])
     }
 
+    func testSkippingUnknownJSONFieldsPreservesSyntaxAndEnclosingDepth() throws {
+        func validate(_ source: String) throws {
+            var json = HARJSON(preview: source)
+            try json.object(["known"]) { _, _ in XCTFail("Unexpected key") }
+            try json.verifyEnd()
+        }
+        try validate(#"{"x":[{},[[],true,null,false],{"a":1,"b":"string"}],"other":42}"#)
+        for value in ["[1,]", "[,]", "[1 2]", "{1:2}", #"{"a":1,}"#, #"{"a" 1}"#, "[{]}", "[1]false"] {
+            XCTAssertThrowsError(try validate(#"{"x":\#(value)}"#), value)
+        }
+        func nested(_ count: Int) -> String {
+            #"{"x":"# + String(repeating: "[", count: count) + String(repeating: "]", count: count) + "}"
+        }
+        try validate(nested(JSONLimits.depth - 1))
+        XCTAssertThrowsError(try validate(nested(JSONLimits.depth)))
+    }
+
     func testInvalidInputAndBudgetRejectAndRemoveStagedFiles() throws {
         let folder = try makeTemporaryDirectory()
         let root = folder.appendingPathComponent("private/bodies")

@@ -164,27 +164,29 @@ struct TrafficHeaderCellValue: Equatable, Sendable {
             return
         }
 
-        // In a truncated URL the final field may have been cut mid-name, mid-value or mid-escape.
-        // Discard it before parsing, so an incomplete percent escape cannot invalidate earlier fields.
-        // A following separator (or the start of a fragment) proves the preceding field is complete.
+        // Split the captured bytes before decoding. URLComponents can re-escape the entire
+        // query when even one unrelated field contains a malformed escape or raw Unicode.
         let bytes = url.utf8
         let fragment = bytes.firstIndex(of: 0x23) ?? bytes.endIndex
-        var end = fragment
-        if partial, fragment == bytes.endIndex, let query = bytes.firstIndex(of: 0x3F) {
-            end = bytes[query...].lastIndex(of: 0x26) ?? query
-        }
-        let retainedURL = end == bytes.endIndex ? url : String(decoding: bytes[..<end], as: UTF8.self)
-        guard let components = URLComponents(string: retainedURL) else {
-            self.init(text: partial ? "Partial" : "—", partial: partial,
-                      spokenValue: partial ? "Request URL was truncated." : "Request URL unavailable.")
-            return
-        }
-        var first: URLQueryItem?
+        var first: String?
         var count = 0
-        for item in components.percentEncodedQueryItems ?? []
-            where item.name.removingPercentEncoding?.utf8.elementsEqual(queryName.utf8) == true {
-            if count == 0 { first = item }
-            count += 1
+        if let question = bytes[..<fragment].firstIndex(of: 0x3f) {
+            var start = bytes.index(after: question)
+            while start < fragment {
+                let end = bytes[start..<fragment].firstIndex(of: 0x26) ?? fragment
+                // A separator or fragment proves the last retained field wasn't cut short.
+                if partial && end == bytes.endIndex { break }
+                let equals = bytes[start..<end].firstIndex(of: 0x3d) ?? end
+                let name = String(decoding: bytes[start..<equals], as: UTF8.self)
+                if name.removingPercentEncoding?.utf8.elementsEqual(queryName.utf8) == true {
+                    if count == 0 {
+                        first = String(decoding: bytes[equals..<end].dropFirst(), as: UTF8.self)
+                    }
+                    count += 1
+                }
+                if end == fragment { break }
+                start = bytes.index(after: end)
+            }
         }
         guard let first else {
             self.init(text: partial ? "Partial" : "—", partial: partial,
@@ -192,7 +194,7 @@ struct TrafficHeaderCellValue: Equatable, Sendable {
                       : "Query parameter not present in the request URL.")
             return
         }
-        guard let value = (first.value ?? "").removingPercentEncoding else {
+        guard let value = first.removingPercentEncoding else {
             self.init(text: "—", repeats: count - 1, partial: partial,
                       spokenValue: "Query parameter value could not be decoded." + (partial ? " Request URL was truncated." : ""))
             return

@@ -208,7 +208,7 @@ enum ValueTrace {
                 for end in 0...bytes.count {
                     if end.isMultiple(of: 4096) { try Task.checkCancellation() }
                     let last = end == bytes.count
-                    guard last || bytes[end] == 10 else { continue }
+                    guard last || bytes[end] == 10 || bytes[end] == 13 else { continue }
                     if start < end {
                         try autoreleasepool {
                             let line = String(decoding: bytes[start..<end], as: UTF8.self)
@@ -216,7 +216,7 @@ enum ValueTrace {
                             output.append(contentsOf: (decoded ?? line).utf8)
                         }
                     }
-                    if !last { output.append(10) }
+                    if !last { output.append(bytes[end]) }
                     start = end + 1
                 }
                 return String(decoding: output, as: UTF8.self)
@@ -228,17 +228,24 @@ enum ValueTrace {
         private static func decodedJSONText(_ text: String, whole: Bool, format: TextFormat) throws -> String? {
             var input = text
             return try input.withUTF8 { bytes in
-                let space: Set<UInt8> = [9, 10, 13, 32]
-                guard let firstIndex = bytes.firstIndex(where: { !space.contains($0) }),
+                let start = bytes.starts(with: [0xef, 0xbb, 0xbf]) ? 3 : 0
+                guard let firstIndex = bytes[start...].firstIndex(where: { !JSONBytes.isWhitespace($0) }),
                       [34, 91, 123].contains(bytes[firstIndex]) else { return nil }
                 if whole {
-                    let valid = autoreleasepool {
-                        (try? JSONSerialization.jsonObject(with: Data(bytes), options: .fragmentsAllowed)) != nil
+                    // Validate the structure without converting number tokens to Foundation numbers.
+                    // A large exponent elsewhere in a document must not turn keys into trace hits.
+                    var cursor = HARJSON(preview: text)
+                    do {
+                        try cursor.acceptBOM()
+                        // Trace is a flat scan. The retained text itself bounds its delimiter stack.
+                        try cursor.skipValue(maxDepth: bytes.count)
+                        try cursor.verifyEnd()
+                    } catch is HARImport.Problem {
+                        return nil
                     }
-                    guard valid else { return nil }
                 } else if format == .inferredJSON {
                     let first = bytes[firstIndex]
-                    let next = bytes[(firstIndex + 1)...].first { !space.contains($0) }
+                    let next = bytes[(firstIndex + 1)...].first { !JSONBytes.isWhitespace($0) }
                     let initialArrayTokens = Set<UInt8>("\"[{]-0123456789tfn".utf8)
                     guard let next, first == 123 && [34, 125].contains(next) || first == 91 && initialArrayTokens.contains(next) else { return nil }
                 }
@@ -247,7 +254,7 @@ enum ValueTrace {
                 let decoder = JSONDecoder()
                 var containers: [UInt8] = []
                 var previous: UInt8?
-                var index = 0
+                var index = start
                 while index < bytes.count {
                     if index.isMultiple(of: 4096) { try Task.checkCancellation() }
                     let byte = bytes[index]
@@ -259,7 +266,7 @@ enum ValueTrace {
                             guard containers.popLast() == (byte == 125 ? 123 : 91) else { return nil }
                         default: break
                         }
-                        if !space.contains(byte) { previous = byte }
+                        if !JSONBytes.isWhitespace(byte) { previous = byte }
                         output.append(byte)
                         continue
                     }

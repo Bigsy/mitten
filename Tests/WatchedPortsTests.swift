@@ -215,6 +215,27 @@ final class WatchedPortsTests: LiveCaptureTestCase {
         for invalid in ["port:0", "port:65536", "port:web", "port:+3000"] { XCTAssertFalse(matches(invalid, "http://localhost:3000/"), invalid) }
     }
 
+    func testPortFiltersRequireAnEstablishedDestination() {
+        for url in ["", "/orders", "about:blank", "ftp://parcel.test", "tcp://parcel.test", "http:///orders",
+                    "https://parcel.test:", "https://parcel.test:999999999999999999999"] {
+            for filter in ["port:80", "port:443", "host:parcel.test:443", "host:parcel.test:80"] {
+                XCTAssertFalse(TrafficQuery(filter).matches(TrafficFlow(id: "test", url: url), target: nil), url)
+            }
+        }
+        for url in ["https://user:pass@parcel.test/", "https://[::1]/", "wss://parcel.test"] {
+            XCTAssertTrue(TrafficQuery("port:443").matches(TrafficFlow(id: "test", url: url), target: nil), url)
+        }
+        var cut = TrafficFlow(id: "test", url: "http://localhost:3000", urlTruncated: true)
+        XCTAssertFalse(TrafficQuery("port:3000").matches(cut, target: nil))
+        XCTAssertFalse(TrafficQuery("host:localhost:3000").matches(cut, target: nil))
+        cut.url = "http://localhost:3000/orders"
+        XCTAssertTrue(TrafficQuery("port:3000").matches(cut, target: nil))
+        cut.url = "http://localhost"
+        XCTAssertFalse(TrafficQuery("port:80").matches(cut, target: nil))
+        cut.tunnel = FlowTunnel(key: "localhost", port: 80)
+        XCTAssertTrue(TrafficQuery("port:80").matches(cut, target: nil))
+    }
+
     func testListeningPortsSeesOnlyReachableListeners() throws {
         func socket(_ address: in_addr_t, listening: Bool) throws -> (fd: Int32, port: UInt16) {
             let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)

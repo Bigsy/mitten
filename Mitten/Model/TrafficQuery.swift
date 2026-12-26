@@ -260,14 +260,14 @@ struct TrafficQuery: Sendable {
                     .contains { $0.range(of: value, options: .caseInsensitive) != nil }
             case .host(let value, let port):
                 guard let url = flow.url, let components = URLComponents(string: url) else { return false }
-                if let port, port != Self.destinationPort(flow, components) { return false }
+                if let port, port != Self.destinationPort(flow, url: url, components: components) { return false }
                 // Accept both the wire spelling (punycode) and the readable Unicode hostname.
                 return [components.encodedHost, components.host].compactMap { $0 }
                     .contains { $0.range(of: value, options: .caseInsensitive) != nil }
             case .port(let value):
                 if let port = flow.tunnel?.port { return port == value }
                 guard let url = flow.url, let components = URLComponents(string: url) else { return false }
-                return Self.destinationPort(flow, components) == value
+                return Self.destinationPort(flow, url: url, components: components) == value
             case .method(let value):
                 return flow.method?.lowercased() == value
             case .status(let range):
@@ -293,9 +293,21 @@ struct TrafficQuery: Sendable {
         return !searchesFullBodies || matchFullBody(fullBodyTerms)
     }
 
-    private static func destinationPort(_ flow: TrafficFlow, _ components: URLComponents) -> Int {
-        let secure = ["https", "wss"].contains(components.scheme?.lowercased())
-        return flow.tunnel?.port ?? components.port ?? (secure ? 443 : 80)
+    private static func destinationPort(_ flow: TrafficFlow, url: String, components: URLComponents) -> Int? {
+        if let port = flow.tunnel?.port { return port }
+        guard let scheme = components.scheme?.lowercased(), components.host?.isEmpty == false else { return nil }
+        if flow.urlTruncated {
+            // A cut authority can still grow another port digit or gain a port entirely.
+            let rest = url.utf8.dropFirst(scheme.utf8.count + 3)
+            guard rest.contains(where: { "/?#".utf8.contains($0) }) else { return nil }
+        }
+        if let port = components.port { return port }
+        guard !components.hasExplicitPort(in: url) else { return nil }
+        switch scheme {
+        case "http", "ws": return 80
+        case "https", "wss": return 443
+        default: return nil
+        }
     }
 
     private static func tokenize(_ query: String) -> [Token] {

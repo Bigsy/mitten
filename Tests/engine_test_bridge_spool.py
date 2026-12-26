@@ -398,28 +398,38 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
         addon = self.make_bridge()
         response = self.streamed_response()
         flow = self.flow(response=response)
+        # Check the scheduled intervals, not how soon a loaded test runner resumes after sleep.
+        loop = addon.loop = Mock(spec=asyncio.AbstractEventLoop)
+        loop.call_later.side_effect = lambda *_: Mock()
+        key = (flow.id, "response")
+
+        def scheduled(delay):
+            preview = addon.previews[key]
+            loop.call_later.assert_called_with(delay, addon.send_preview, key, preview)
+            return preview.timer
+
         with patch_engine(bridge, "PREVIEW_DELAY", 0.05):
             addon.responseheaders(flow)
             response.stream = True
             response.stream(b'{"first":')
             self.assertEqual(self.previews(), [])
-            await asyncio.sleep(0.15)
+            scheduled(0.05)
+            addon.send_preview(key, addon.previews[key])
             self.assertEqual([p["response"]["body"]["text"] for p in self.previews()], ['{"first":'])
-            # Nothing new, nothing sent.
-            await asyncio.sleep(0.15)
-            self.assertEqual(len(self.previews()), 1)
+            self.assertIsNone(addon.previews[key].timer)
+
             response.stream(b' "second"')
-            await asyncio.sleep(0.05)
-            # The second preview waits twice as long as the first.
+            scheduled(0.1)
             self.assertEqual(len(self.previews()), 1)
-            await asyncio.sleep(0.15)
+            addon.send_preview(key, addon.previews[key])
             self.assertEqual([p["response"]["body"]["text"] for p in self.previews()], ['{"first":', '{"first": "second"'])
             self.assertTrue(all(p["response"]["body"]["truncated"] and not p["response"]["body"]["replayUTF8"]
                                 for p in self.previews()))
             # The response event supersedes a preview still waiting.
             response.stream(b"}")
+            pending = scheduled(0.2)
             addon.response(flow)
-            await asyncio.sleep(0.3)
+            pending.cancel.assert_called_once_with()
         self.assertEqual(len(self.previews()), 2)
         self.assertEqual(addon.previews, {})
 
@@ -654,6 +664,24 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
                 if attempts:
                     self.fail(attempts[0])
 
+    async def test_large_required_frame_on_an_idle_socket_does_not_block_the_loop(self):
+        addon, app = self.socket_bridge()
+        with self.without_socket_waits(addon):
+            addon.send("response", flowID="large", response={"body": {"text": "x" * bridge.BODY_LIMIT}})
+            self.assertTrue(addon.event_writer.pending)
+            addon.send("diagnostic", category="after")
+        app.setblocking(False)
+        received = bytearray()
+        while received.count(b"\n") < 2:
+            chunk = await asyncio.wait_for(addon.loop.sock_recv(app, 8192), 2)
+            self.assertTrue(chunk)
+            received.extend(chunk)
+        frames = [json.loads(line) for line in received.splitlines()]
+        self.assertEqual([frame["type"] for frame in frames], ["response", "diagnostic"])
+        self.assertEqual(frames[0]["response"]["body"]["text"], "x" * bridge.BODY_LIMIT)
+        self.assertFalse(addon.disconnected)
+        self.assertIsNone(addon.event_writer.deadline)
+
     async def test_required_events_behind_a_partial_preview_wait_on_the_writer_in_order(self):
         addon, app = self.socket_bridge()
         response = self.streamed_response()
@@ -730,8 +758,8 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
             addon.send("diagnostic", category="queued")
             self.assertIsNotNone(addon.event_writer.deadline)
             reading.set()
-            for index in range(40):
-                addon.send("diagnostic", category=f"filler-{index}", pad="p" * 2_000)
+            # Cross the cap with one frame so no later nonblocking writes can still be pending.
+            addon.send("diagnostic", category="overflow", pad="p" * 90_000)
             self.assertEqual((addon.event_writer.pending, addon.event_writer.deadline), (b"", None))
             # The app pauses again; a second preview goes in part, past where the old deadline would fire.
             await asyncio.sleep(0.1)
@@ -750,7 +778,8 @@ class BridgeSpoolTests(SpoolCase, unittest.IsolatedAsyncioTestCase):
             previews = [frame for frame in frames if frame["type"] == "preview"]
             self.assertEqual([frame["flowID"] for frame in previews], [flows[0].id, flows[1].id])
             self.assertEqual(previews[1]["response"]["body"]["text"], "b" * bridge.BODY_LIMIT)
-            self.assertEqual(len([frame for frame in frames if frame["type"] == "diagnostic"]), 41)
+            self.assertEqual([frame["category"] for frame in frames if frame["type"] == "diagnostic"],
+                             ["queued", "overflow"])
             # The opposite still holds: a peer that stops reading for good is disconnected by a deadline
             # armed after the fallback.
             reading.clear()

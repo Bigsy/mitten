@@ -390,6 +390,18 @@ enum CLIClient {
         return reply
     }
 
+    /// Decide whether this is the final observation before the exchange or its output can block.
+    /// A late reply can describe an earlier snapshot and cannot stand in for a missed final poll.
+    static func waitForWatchPoll(until deadline: ContinuousClock.Instant, interval: Duration,
+                                 now: () -> ContinuousClock.Instant, sleep: (Duration) -> Void) throws -> Bool {
+        let remaining = now().duration(to: deadline)
+        guard remaining > .zero else {
+            throw Failure(8, "Watch coverage is partial because the deadline passed before the final observation. Start a new watch.")
+        }
+        if interval > .zero { sleep(min(interval, remaining)) }
+        return now() >= deadline
+    }
+
     private static func watch(_ request: CLIRequest, seconds: Int,
                               send: (CLIRequest, Duration?) throws -> CLIReply, write: (Data) throws -> Void,
                               now: () -> ContinuousClock.Instant, sleep: (Duration) -> Void) throws {
@@ -401,15 +413,7 @@ enum CLIClient {
         let deadline = now() + .seconds(seconds)
         var scope = ready.scope
         while true {
-            let remaining = now().duration(to: deadline)
-            guard remaining > .zero else {
-                throw Failure(8, "Watch coverage is partial because the deadline passed before the final observation. Start a new watch.")
-            }
-            sleep(min(.milliseconds(500), remaining))
-            // Include the final interval, deciding coverage before the exchange
-            // or output can block. A delayed reply may carry an earlier snapshot;
-            // a late write cannot stand in for the final poll or authorise catch-up.
-            let finalObservation = now() >= deadline
+            let finalObservation = try waitForWatchPoll(until: deadline, interval: .milliseconds(500), now: now, sleep: sleep)
             let reply = try send(request, nil)
             guard let next = reply.cursor, let previous = request.cursor,
                   next >= previous, reply.rows.isEmpty || next > previous else { throw Failure.incompatible }

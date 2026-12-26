@@ -62,6 +62,43 @@ class WebSocketBacklogTests(unittest.TestCase):
     def events(self):
         return [json.loads(line) for line in self.received.splitlines()]
 
+    def test_first_required_frame_gets_a_progress_deadline_and_keeps_order(self):
+        data = dict(id="first", pad="x" * 1024)
+        self.available = 7
+        self.addon.send("answer", **data)
+        self.assertEqual(len(self.received), 7)
+        self.assertTrue(self.writer.writing)
+        self.assertIsNotNone(self.writer.deadline)
+        self.addon.loop.call_later.assert_called_once_with(0.25, self.writer._missed_deadline)
+        self.addon.send("answer", id="second")
+        # Admission alone cannot extend the deadline.
+        self.assertEqual(self.addon.loop.call_later.call_count, 1)
+        self.available = 128
+        self.writer._missed_deadline()
+        self.assertEqual(self.addon.loop.call_later.call_count, 2)
+        self.assertFalse(self.addon.disconnected)
+        self.drain()
+        self.assertEqual(self.received, self.frame("answer", **data) + self.frame("answer", id="second"))
+        self.addon.connection.sendall.assert_not_called()
+
+    def test_required_deadline_ends_even_if_optional_messages_remain(self):
+        self.addon.send("answer", id="one")
+        self.assertIsNotNone(self.writer.deadline)
+        self.assertTrue(self.send_data(1))
+        self.available = len(self.frame("answer", id="one"))
+        self.assertFalse(self.writer.drain())
+        self.assertIsNone(self.writer.deadline)
+        self.assertEqual(self.writer.pending, self.frame("websocket", **self.message(1)))
+        self.drain()
+
+    def test_no_progress_on_the_first_required_frame_disconnects(self):
+        self.addon.send("answer", id="blocked")
+        self.writer._missed_deadline()
+        self.assertTrue(self.addon.disconnected)
+        self.assertFalse(self.writer.pending)
+        self.assertIsNone(self.writer.deadline)
+        self.addon.stop_without_app.assert_called_once()
+
     def test_partial_frame_and_eagain_preserve_order_and_preview_retry(self):
         self.available = 7
         self.assertTrue(self.send_data(1))

@@ -147,15 +147,43 @@ struct HARJSON {
         return try peek()
     }
 
-    mutating func skipValue() throws {
-        switch try nextValueByte() {
-        case 123: try object([]) { _, _ in }
-        case 91: try array { try $0.skipValue() }
-        case 34: try readString()
-        case 116: try literal("true".utf8)
-        case 102: try literal("false".utf8)
-        case 110: try literal("null".utf8)
-        default: _ = try number(retain: false)
+    /// Validate a value without building a tree. Track delimiters explicitly so callers
+    /// scanning bounded text can handle deep inputs without growing the call stack.
+    mutating func skipValue(maxDepth: Int = JSONLimits.depth) throws {
+        var closers: [UInt8] = []
+        value: while true {
+            try Task.checkCancellation()
+            if closers.last == 125 {
+                try readString()
+                try whitespace()
+                try expect(58)
+            }
+            let token = try nextValueByte()
+            switch token {
+            case 123, 91:
+                guard depth + closers.count < maxDepth else { throw problem("JSON nesting exceeds \(maxDepth) levels.") }
+                let close: UInt8 = token == 123 ? 125 : 93
+                index += 1
+                if try nextValueByte() != close {
+                    closers.append(close)
+                    continue
+                }
+                index += 1
+            case 34: try readString()
+            case 116: try literal("true".utf8)
+            case 102: try literal("false".utf8)
+            case 110: try literal("null".utf8)
+            default: _ = try number(retain: false)
+            }
+            while let close = closers.last {
+                try whitespace()
+                switch try take() {
+                case 44: continue value
+                case close: closers.removeLast()
+                default: throw problem("Expected ',' or '\(UnicodeScalar(close))'.")
+                }
+            }
+            return
         }
     }
 

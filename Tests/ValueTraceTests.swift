@@ -133,6 +133,34 @@ final class ValueTraceTests: XCTestCase {
         XCTAssertEqual(result.partial, 4)
     }
 
+    func testJSONTraceIgnoresKeysAndDecodesValuesWithBOMAndLargeNumbers() async throws {
+        let object = #"{"parcel-4822":1e999,"order":"\u0070arcel-4821"}"#
+        let cases = [("application/json", object), ("application/json", "\u{FEFF}" + object),
+                     ("application/jsonl", "\u{FEFF}" + object + "\r" + object + "\r\n" + object + "\n")]
+        for (mime, text) in cases {
+            let flow = TrafficFlow(id: "order", status: 200,
+                                   response: .init(headers: [Header("Content-Type", mime)],
+                                                   body: .init(kind: .text, text: text, truncated: false)))
+            let values = try await scan(parcel, [flow])
+            XCTAssertEqual(values.hits.map(\.count), [mime == "application/json" ? 1 : 3])
+            let keys = try await scan("parcel-4822", [flow])
+            XCTAssertTrue(keys.hits.isEmpty)
+        }
+    }
+
+    func testDeepTraceStillDistinguishesKeysFromEscapedValues() async throws {
+        let depth = 1024
+        let text = String(repeating: #"{"list":["#, count: depth)
+            + #"{"parcel-4822":1e999,"id":"\u0070arcel-4821"}"#
+            + String(repeating: "]}", count: depth)
+        let flow = TrafficFlow(id: "nested", status: 200,
+                               response: .init(body: .init(kind: .text, text: text, truncated: false, mime: "application/json")))
+        let found = try await scan(parcel, [flow])
+        XCTAssertEqual(found.hits.map(\.count), [1])
+        let keys = try await scan("parcel-4822", [flow])
+        XCTAssertTrue(keys.hits.isEmpty)
+    }
+
     func testInvalidNDJSONLineDoesNotHideValidNeighbors() async throws {
         let text = [#"{"order":"\u0070arcel-4821"}"#, "invalid line: parcel-4822", #"{"parcel-4823":"some other value"}"#]
             .joined(separator: "\n")
