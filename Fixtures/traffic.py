@@ -10,6 +10,7 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -19,6 +20,15 @@ HEADER = "X-Mitten-Test"
 RUN_HEADER = "X-Mitten-Run"
 MAX_ORDER_DELAY_MS = 10000
 MAX_ORDER_BYTES = 16 * 1024 * 1024
+STDOUT_LOCK = threading.Lock()
+
+
+def log_record(record):
+    line = json.dumps(record) + "\n"
+    # All listener threads share stdout, including when a large write blocks.
+    with STDOUT_LOCK:
+        sys.stdout.write(line)
+        sys.stdout.flush()
 
 
 def finite_number(value):
@@ -77,12 +87,12 @@ class Origin(http.server.BaseHTTPRequestHandler):
             self.reply(422, {"error": "quantity must be positive"})
 
     def record_order(self, receipt, status=None):
-        print(json.dumps(receipt), flush=True)
+        log_record(receipt)
 
     def reject_upload(self, length, *, finish_upload):
         first = self.rfile.read(min(length, 8192))
-        print(json.dumps({"method": "POST", "path": self.path,
-                          "marker": self.headers.get(HEADER, "")}), flush=True)
+        log_record({"method": "POST", "path": self.path,
+                    "marker": self.headers.get(HEADER, "")})
         remaining = length - len(first) if finish_upload else 0
         self.reply(413, {"error": "upload rejected"}, finish_upload=remaining)
         if not finish_upload:
@@ -132,10 +142,10 @@ class MarkedRunOrigin(Origin):
         probes = self.headers.get_all("X-Mitten-Probe", [])
         if self.path == "/" and len(probes) == 1 and re.fullmatch(
                 r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", probes[0]):
-            print(json.dumps(dict(method="GET", path="/", probe=probes[0], status=200,
-                                  authorization="Authorization" in self.headers,
-                                  proxyAuthorization="Proxy-Authorization" in self.headers,
-                                  relayMarker="X-Mitten-Client-Run" in self.headers)), flush=True)
+            log_record(dict(method="GET", path="/", probe=probes[0], status=200,
+                            authorization="Authorization" in self.headers,
+                            proxyAuthorization="Proxy-Authorization" in self.headers,
+                            relayMarker="X-Mitten-Client-Run" in self.headers))
         super().do_GET()
 
     def record_order(self, receipt, status=None):
@@ -205,7 +215,7 @@ def serve(args):
         else:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="mitten-fixture-", dir=args.scratch)))
             cert, ports = origins(stack, directory, handler, {"http": args.http_port, "https": args.https_port})
-            print(json.dumps({"certificate": str(cert), "ports": ports}), flush=True)
+            log_record({"certificate": str(cert), "ports": ports})
             threading.Event().wait()
 
 

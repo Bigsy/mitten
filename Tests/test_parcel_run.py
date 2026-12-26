@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, redirect_stdout
 from email.message import Message
 import http.client
@@ -77,6 +78,54 @@ class ParcelOriginParsingTests(unittest.TestCase):
 
 
 class ParcelRunTests(unittest.TestCase):
+    def test_concurrent_origin_requests_write_complete_json_lines(self):
+        probe = str(uuid4())
+        requests = (
+            ("http", "POST", "/v1/orders", b'{"quantity": 1}', {traffic.HEADER: "http-order"}),
+            ("https", "POST", "/v1/orders", b'{"quantity": 0}', {traffic.HEADER: "https-order"}),
+            ("http", "POST", "/v1/orders/early-headers", b"upload", {traffic.HEADER: "early"}),
+            ("https", "GET", "/", None, {"X-Mitten-Probe": probe}),
+        )
+        writes = []
+        flushes = []
+
+        class CapturedOutput(io.StringIO):
+            def write(self, line):
+                writes.append((line, traffic.STDOUT_LOCK.locked()))
+                return super().write(line)
+
+            def flush(self):
+                flushes.append(traffic.STDOUT_LOCK.locked())
+                super().flush()
+
+        with ExitStack() as resources:
+            directory = Path(resources.enter_context(TemporaryDirectory()))
+            output = resources.enter_context(redirect_stdout(CapturedOutput()))
+            certificate, ports = traffic.origins(resources, directory, traffic.MarkedRunOrigin)
+            tls = ssl.create_default_context(cafile=str(certificate))
+
+            def request(entry):
+                scheme, method, path, body, headers = entry
+                client = (http.client.HTTPSConnection("127.0.0.1", ports[scheme], timeout=5, context=tls)
+                          if scheme == "https" else http.client.HTTPConnection("127.0.0.1", ports[scheme], timeout=5))
+                with closing(client):
+                    client.request(method, path, body=body, headers=headers)
+                    with client.getresponse() as response:
+                        response.read()
+                        return response.status
+
+            with ThreadPoolExecutor(max_workers=len(requests)) as workers:
+                self.assertEqual(list(workers.map(request, requests)), [201, 422, 413, 200])
+
+        lines = output.getvalue().splitlines(keepends=True)
+        # Unbuffered stdout may block, so hold the lock through each full write and flush.
+        self.assertEqual(writes, [(line, True) for line in lines])
+        self.assertEqual(flushes, [True] * len(lines))
+        self.assertTrue(all(line.endswith("\n") for line in lines))
+        receipts = [json.loads(line) for line in lines]
+        self.assertCountEqual([row.get("marker", row.get("probe")) for row in receipts],
+                              ["http-order", "https-order", "early", probe])
+
     def test_dual_stack_startup_needs_no_reverse_dns(self):
         with ExitStack() as resources:
             directory = Path(resources.enter_context(TemporaryDirectory()))

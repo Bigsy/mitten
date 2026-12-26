@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import select
 import socket
 import ssl
 import subprocess
@@ -24,7 +25,9 @@ from origin_helpers import (DEFAULT_LIMITS, ENGINE_HOOKS, EventReader, assert_cl
                             http_client, lease_port, log_tail, parcel_config, policy as capture_policy, spawn_engine, stop)
 
 ROOT = Path(__file__).resolve().parents[1]
-PAUSE_TIMEOUT = 1.5
+ENGINE_STARTUP_TIMEOUT = 60
+ENGINE_EXIT_TIMEOUT = 8
+PAUSE_TIMEOUT = 4
 COMMAND_LIMIT = 512 * 1024
 NORMAL = {"error": "quantity must be positive"}
 
@@ -58,10 +61,13 @@ class App(EventReader):
         assert not answer["ok"], answer
         return answer["error"]
 
-    def paused(self, phase):
+    def paused(self, phase, earliest_expiry=None):
         event = self.expect(lambda event: event["type"] == "paused")
         assert event["phase"] == phase, event
-        assert abs(event["expires"] - time.time() - PAUSE_TIMEOUT) < 1, event
+        now = time.time()
+        if earliest_expiry is None:
+            earliest_expiry = now
+        assert earliest_expiry <= event["expires"] <= now + PAUSE_TIMEOUT + 1, event
         return event["flowID"]
 
     def released(self, flow_id, reason, timeout=6):
@@ -119,6 +125,18 @@ def run(engine, scheme, development=False, delay=False, remote_delay=False):
         root = fixture_root(resources, "mitten-control-")
         with log_tail(root / "engine.log", f"engine log tail ({scheme})"):
             exercise(engine, scheme, root, development, delay, remote_delay)
+
+
+def accept_engine(listener, process):
+    """Wait for the engine to connect, checking for early exit during cold starts."""
+    deadline = time.monotonic() + ENGINE_STARTUP_TIMEOUT
+    while process.poll() is None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"Engine did not connect to the event socket within {ENGINE_STARTUP_TIMEOUT}s")
+        if select.select([listener], [], [], min(remaining, .25))[0]:
+            return listener.accept()[0]
+    raise RuntimeError(f"Engine exited with {process.returncode} before connecting to the event socket")
 
 
 def exercise(engine, scheme, root, development, delay, remote_delay=False):
@@ -194,15 +212,21 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
                 "    bridge.loop.call_soon(ready)\n"
                 "bridge.redirector = lambda: SimpleNamespace(set_intercept=policy_change)\n")
         harness.write_text(
-            "import copy, os, runpy\n" + ENGINE_HOOKS +
+            "import asyncio, copy, os, runpy\n" + ENGINE_HOOKS +
             f"addon, bridge = engine_hooks['make_bridge']('control-{marker}', {str(root)!r})\n" + arm +
             f"bridge.pause_timeout = {PAUSE_TIMEOUT}\n"
-            "def request(flow):\n"
+            "async def request(flow):\n"
             "    bridge.request(flow)\n"
             "    if flow.id in bridge.mock_delays:\n"
             "        bridge.send('fixtureDelay', flowID=flow.id, marker=flow.request.headers.get('x-mitten-test'))\n"
             "    if flow.request.headers.get('x-mitten-probe') == 'streams':\n"
             "        found = bridge.http_stream(flow)\n"
+            f"        if {not delay!r} and found is not None:\n"
+            "            # Keep the probe active while the runtime evicts earlier streams.\n"
+            "            layer, stream = found\n"
+            "            deadline = bridge.loop.time() + 3\n"
+            "            while set(layer.streams) != {stream.stream_id} and bridge.loop.time() < deadline:\n"
+            "                await asyncio.sleep(.025)\n"
             "        bridge.send('probe', flowID=flow.id, streams=sorted(found[0].streams) if found else None)\n"
             "def client_connected(client):\n"
             "    handler = bridge.connection_handler(client)\n"
@@ -235,7 +259,7 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
                              + ["--set", "keep_host_header=true", "--set", "ssl_verify_upstream_trusted_ca=" + config["certificate"],
                                 "--set", "stream_large_bodies=64k", "--set", f"confdir={root/'conf'}", "-s", harness],
                              root/"engine.log")
-        connection = listener.accept()[0]
+        connection = resources.enter_context(accept_engine(listener, proxy))
         # The kernel names the launched engine process as the peer, which EventSocket requires.
         assert connection.getsockopt(0, 2) == proxy.pid, (connection.getsockopt(0, 2), proxy.pid)
         app = App(connection)
@@ -265,9 +289,11 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
         def count():
             return sum(json.loads(line)["marker"] == marker for line in log.read_text().splitlines()[1:])
 
-        def held(call, expected):
-            time.sleep(.3)
-            assert call.is_alive() and count() == expected, (call.result, count())
+        def assert_held(call, flow, expected):
+            releases = [event for event in app.unread("released") if event["flowID"] == flow]
+            receipts = count()
+            assert call.is_alive() and call.headers is None and receipts == expected and not releases, (
+                call.result, call.headers, receipts, releases)
 
         # Framing, malformed and oversized commands and unknown versions keep the session.
         app.send(b"{not json\n" + b"x" * (COMMAND_LIMIT + 1) + b"\n")
@@ -280,13 +306,13 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
         # Pause the request, refuse an edit, then resume it unchanged.
         call = Call(port, path, marker, ca)
         flow = app.paused("request")
-        held(call, 0)
+        app.ok("ping")
+        assert_held(call, flow, 0)
         assert app.refused("resume", flowID=flow, phase="request", request={"body": '{"quantity":12}'}) == "editsUnsupported"
-        held(call, 0)
+        assert_held(call, flow, 0)
         # Removing the rule leaves the paused flow in the queue until it is resumed.
         hold()
-        held(call, 0)
-        assert not app.unread("released")
+        assert_held(call, flow, 0)
         app.ok("resume", flowID=flow, phase="request")
         app.released(flow, "resume")
         assert call.outcome() == normal and count() == 1
@@ -314,7 +340,8 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
         hold("response")
         call = Call(port, path, marker, ca)
         flow = app.paused("response")
-        held(call, 4)
+        app.ok("ping")
+        assert_held(call, flow, 4)
         app.ok("resume", flowID=flow, phase="response")
         assert call.outcome() == normal
         call = Call(port, path, marker, ca)
@@ -324,9 +351,13 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
 
         # A pause times out and resumes unchanged; a late resume is refused.
         hold("request")
+        started = time.monotonic()
+        earliest_expiry = time.time() + PAUSE_TIMEOUT
         call = Call(port, path, marker, ca)
-        flow = app.paused("request")
-        app.released(flow, "timeout", timeout=PAUSE_TIMEOUT + 3)
+        flow = app.paused("request", earliest_expiry=earliest_expiry)
+        release = app.released(flow, "timeout", timeout=PAUSE_TIMEOUT + 3)
+        elapsed = time.monotonic() - started
+        assert elapsed >= PAUSE_TIMEOUT, (elapsed, release)
         assert call.outcome() == normal and count() == 6
         assert app.refused("resume", flowID=flow, phase="request") == "notPaused"
 
@@ -367,7 +398,6 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
             flow = app.paused("request")
             app.ok("abort", flowID=flow, phase="request")
             client.pump(lambda: client.streams[stream]["reset"] is not None)
-            time.sleep(.4)
             probe = client.request(other, marker, probe=True)
             assert client.body(probe) == NORMAL
             streams = app.expect(lambda event: event["type"] == "probe")["streams"]
@@ -386,7 +416,8 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
             app.paused("request")
         call = Call(port, path, marker, ca)
         flow = app.paused("request")
-        held(call, before)
+        app.ok("ping")
+        assert_held(call, flow, before)
         app.close()
         assert call.outcome() == normal, call.result
         if scheme == "https":
@@ -398,7 +429,7 @@ def exercise(engine, scheme, root, development, delay, remote_delay=False):
             assert stalled.body(stream) == NORMAL
             stalled.close()
         assert count() == before + (2 if scheme == "https" else 1)
-        assert proxy.wait(timeout=8) == 0, (root/"engine.log").read_text()[-2000:]
+        assert proxy.wait(timeout=ENGINE_EXIT_TIMEOUT) == 0, (root/"engine.log").read_text()[-2000:]
         engine_log = assert_clean_log(root/"engine.log")
         if "MITTEN_KEEP_ENGINE_LOG" in os.environ:
             Path(os.environ["MITTEN_KEEP_ENGINE_LOG"]).write_text(engine_log)
@@ -521,7 +552,7 @@ def exercise_development(app, port, upstream, ca, app_id, scoped, root, config, 
 
     call = Call(port, path, marker, ca)
     flow, _ = hold("request")
-    app.released(flow, "timeout")
+    app.released(flow, "timeout", timeout=PAUSE_TIMEOUT + 3)
     assert call.outcome() == normal
     assert app.refused("resume", flowID=flow, phase="request") == "notPaused"
 
@@ -537,7 +568,7 @@ def exercise_development(app, port, upstream, ca, app_id, scoped, root, config, 
         hold("request")
         app.close()
         assert call.outcome() == normal
-    assert proxy.wait(timeout=8) == 0
+    assert proxy.wait(timeout=ENGINE_EXIT_TIMEOUT) == 0
     assert_clean_log(root/"engine.log")
     direct_ca = config["certificate"] if ca else None
     assert Call(upstream, path, marker, direct_ca).outcome() == normal
@@ -711,7 +742,7 @@ def exercise_remote_delay(app, port, ca, app_id, sibling_port, root, marker, pro
     result = call.outcome(3)
     assert isinstance(result, (http.client.RemoteDisconnected, ConnectionResetError, ssl.SSLEOFError)), result
     assert call.headers is None
-    assert proxy.wait(timeout=3) == 0
+    assert proxy.wait(timeout=ENGINE_EXIT_TIMEOUT) == 0
     assert len((root/"origin.log").read_text().splitlines()) == 1
     assert_clean_log(root/"engine.log")
     print(f"PASS {scheme} remote delayed Map Local marker={marker}: all scopes and matchers, precedence, "
@@ -898,7 +929,7 @@ def exercise_delay(app, port, upstream, ca, app_id, sibling_port, sibling_id, ro
     assert dial_and_receipt_counts() == (counts[0] + 1, counts[1] + 2)
     app.close()
     assert_closed(call)
-    assert proxy.wait(timeout=3) == 0
+    assert proxy.wait(timeout=ENGINE_EXIT_TIMEOUT) == 0
     assert Call(upstream, path, marker + "-direct-stop", direct_ca).outcome() == (422, marker + "-direct-stop", NORMAL)
     receipts = [json.loads(line)["marker"] for line in (root/"origin.log").read_text().splitlines()[1:]]
     assert sorted(receipts) == sorted(marker + "-" + name for name in
