@@ -28,6 +28,10 @@ only this view. Long diffs can have limited detail. **Done** returns to
 the selected replay. **Show Original** selects the root original, including
 when you replayed an earlier replay.
 
+Postman and OpenAPI imports accept JSON files up to 8 MiB with at most 64
+nested objects and arrays, including schema metadata. Remove duplicate object
+keys and trailing commas before importing. These checks apply to the whole file.
+
 ## Postman collections
 
 Choose **New Request → Open Postman Collection…** and select a local Collection
@@ -68,6 +72,8 @@ draft starts with an empty URL in either case, and the complete operation
 target stays selectable while you enter it.
 
 Mitten can copy an inline `application/json` example into the editable body.
+It sorts object keys and preserves numeric spelling, including large identifiers,
+decimal places and exponents.
 The chooser gives an unavailable reason when an operation requires
 authentication, query parameters, headers or cookies, or needs a request input
 from a reference. Required bodies need an inline JSON example. Import uses

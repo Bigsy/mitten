@@ -176,6 +176,28 @@ final class OpenAPIDescriptionTests: XCTestCase {
         issue(entries[6], "size limit")
     }
 
+    func testExampleRetainsLongNumbersAndRejectsDuplicateFields() throws {
+        func document(_ example: String) -> String {
+            #"{"openapi":"3.1.0","info":{"title":"Test API"},"paths":{"/orders":{"post":{"requestBody":{"content":{"application/json":{"example":\#(example)}}}}}}}"#
+        }
+        let example = #"{"a":[90071992547409935555555555555555555555555,-0.00,1.0000000000000001e+20,true,false,null],"b":"decimal \"1.1\""}"#
+        for encoding in [String.Encoding.utf8, .utf16, .utf16LittleEndian, .utf16BigEndian, .utf32, .utf32LittleEndian, .utf32BigEndian] {
+            let data = try XCTUnwrap(document(example).data(using: encoding))
+            let draft = try XCTUnwrap(read(data).entries.first).request.get()
+            XCTAssertEqual(draft.body, example)
+        }
+        let hundredsOfDigits = String(repeating: "9", count: 300)
+        let number = try XCTUnwrap(read(Data(document(hundredsOfDigits).utf8)).entries.first)
+        XCTAssertEqual(try number.request.get().body, hundredsOfDigits)
+        let deep = String(repeating: "[", count: JSONLimits.depth) + "0" + String(repeating: "]", count: JSONLimits.depth)
+        XCTAssertThrowsError(try read(Data(document(deep).utf8))) {
+            XCTAssertTrue($0.localizedDescription.contains("nesting"))
+        }
+        XCTAssertThrowsError(try read(Data(document(#"{"quantity":1,"qu\u0061ntity":12}"#).utf8))) {
+            XCTAssertTrue($0.localizedDescription.contains("duplicate"))
+        }
+    }
+
     func testMalformedDocumentsAndEntries() throws {
         for version in ["2.0", "3.2.0", "3.1", "3.1.next"] {
             XCTAssertThrowsError(try read([:], fields: ["openapi": version]))

@@ -490,14 +490,10 @@ final class FlowStore {
             after.webSocket = nil
             if before != after { return true }
         } else if previous != current { return true }
-        // The linked replay comparison needs the captured spelling even when Swift considers
-        // the strings canonically equal. Avoid scanning shared headers for unrelated deliveries.
-        if let previous, let current,
-           !RequestComparison.sameText(previous.method, current.method) ||
-           !RequestComparison.sameText(previous.url, current.url) ||
-           !RequestComparison.sameHeaders(previous.request.headers, current.request.headers) { return true }
-        guard let before = previous?.note, let after = current?.note else { return false }
-        return !before.utf8.elementsEqual(after.utf8)
+        // These fields use ordinary String equality on TrafficFlow. The inspector needs their exact spelling.
+        return !UTF8Bytes.equal(previous?.method, current?.method)
+            || !UTF8Bytes.equal(previous?.url, current?.url)
+            || !UTF8Bytes.equal(previous?.note, current?.note)
     }
 
     private func updateRow(for flow: TrafficFlow) {

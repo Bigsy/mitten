@@ -33,7 +33,7 @@ struct HARExport {
     /// the snapshot for this entire call. Only one body reader is held at a time.
     func write(to url: URL, openBody: ((BodyRequest) throws -> WireSource?)? = nil) throws {
         let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        formatter.formatOptions = [.withInternetDateTime]
         let creator = ["name": "Mitten", "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"]
         try writeCaptureFileAtomically(to: url, beforeCommit: { try Task.checkCancellation() }) { file in
             try file.write(contentsOf: Data(#"{"log":{"version":"1.2","creator":"#.utf8))
@@ -121,6 +121,17 @@ struct HARExport {
         return fields
     }
 
+    /// Format UTC to microseconds without rounding the whole timestamp to milliseconds first.
+    private static func timestamp(_ start: Double, formatter: ISO8601DateFormatter) -> String {
+        let whole = start.rounded(.down)
+        let micros = Int(((start - whole) * 1_000_000).rounded())
+        let date = Date(timeIntervalSince1970: whole + (micros == 1_000_000 ? 1 : 0))
+        let fraction = micros % 1_000_000
+        let suffix = fraction.isMultiple(of: 1000) ? String(format: ".%03dZ", fraction / 1000)
+            : String(format: ".%06dZ", fraction)
+        return formatter.string(from: date).dropLast() + suffix
+    }
+
     private func writeEntry(for flow: TrafficFlow, formatter: ISO8601DateFormatter, to file: FileHandle,
                             openBody: ((BodyRequest) throws -> WireSource?)?) throws {
         var notes: [String] = []
@@ -146,7 +157,7 @@ struct HARExport {
         if flow.interrupted { notes.append("Request interrupted.") }
         if flow.isPending { notes.append("Request pending at export.") }
         let timings = Self.timings(for: flow)
-        var entry: Object = ["startedDateTime": formatter.string(from: Date(timeIntervalSince1970: started ?? 0)),
+        var entry: Object = ["startedDateTime": Self.timestamp(started ?? 0, formatter: formatter),
                              "time": duration ?? 0, "cache": Object(), "timings": timings]
         if !notes.isEmpty { entry["comment"] = notes.joined(separator: " ") }
         // The app that made the request (capture everything), as HAR custom field.

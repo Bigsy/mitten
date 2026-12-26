@@ -22,6 +22,11 @@ final class HeaderFieldsTests: XCTestCase {
         XCTAssertFalse(Header.isValidValue("\u{0}"))
     }
 
+    func testCapturedHeaderEqualityPreservesUnicodeSpelling() {
+        XCTAssertNotEqual(Header("X-Name", "café"), Header("X-Name", "cafe\u{301}"))
+        XCTAssertNotEqual(Header("X-é", "same"), Header("X-e\u{301}", "same"))
+    }
+
     func testLinesParseAndRender() {
         XCTAssertEqual(Header(line: "Accept:  application/json \t"), Header("Accept", "application/json"))
         XCTAssertEqual(Header(line: "X-Time: 10:30"), Header("X-Time", "10:30"))

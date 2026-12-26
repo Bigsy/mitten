@@ -272,7 +272,6 @@ private struct GraphQLDocument {
     }
     private static func digit(_ byte: UInt8) -> Bool { (48...57).contains(byte) }
     private static func nameContinue(_ byte: UInt8) -> Bool { nameStart(byte) || digit(byte) }
-    private static func hex(_ byte: UInt8) -> Bool { digit(byte) || (65...70).contains(byte) || (97...102).contains(byte) }
 
     private mutating func number() throws {
         if next == 45 { position += 1 }
@@ -296,6 +295,42 @@ private struct GraphQLDocument {
         while next.map(Self.digit) == true { position += 1 }
     }
 
+    private mutating func unicodeEscape() throws {
+        if next == 123 {
+            position += 1
+            let start = position
+            var value: UInt32 = 0
+            while let byte = next, let digit = JSONBytes.hexDigit(byte) {
+                guard position - start < 8 else { throw Problem.invalid }
+                value = (value << 4) | UInt32(digit)
+                position += 1
+            }
+            guard position > start, next == 125, Unicode.Scalar(value) != nil else { throw Problem.invalid }
+            position += 1
+            return
+        }
+
+        // Fixed-width escapes are UTF-16 units. Only an adjacent low surrogate can finish a high one.
+        let unit = try hexQuad()
+        if UTF16.isLeadSurrogate(unit) {
+            guard starts([92, 117]) else { throw Problem.invalid }
+            position += 2
+            guard UTF16.isTrailSurrogate(try hexQuad()) else { throw Problem.invalid }
+        } else if UTF16.isTrailSurrogate(unit) {
+            throw Problem.invalid
+        }
+    }
+
+    private mutating func hexQuad() throws -> UInt16 {
+        var unit: UInt16 = 0
+        for _ in 0..<4 {
+            guard let byte = next, let digit = JSONBytes.hexDigit(byte) else { throw Problem.invalid }
+            unit = (unit << 4) | UInt16(digit)
+            position += 1
+        }
+        return unit
+    }
+
     private mutating func string() throws {
         if starts([34, 34, 34]) {
             position += 3
@@ -313,18 +348,7 @@ private struct GraphQLDocument {
                     guard let escape = next else { throw Problem.invalid }
                     position += 1
                     if escape == 117 {
-                        if next == 123 {
-                            position += 1
-                            let start = position
-                            while next.map(Self.hex) == true { position += 1 }
-                            guard (1...8).contains(position - start), next == 125 else { throw Problem.invalid }
-                            position += 1
-                        } else {
-                            for _ in 0..<4 {
-                                guard next.map(Self.hex) == true else { throw Problem.invalid }
-                                position += 1
-                            }
-                        }
+                        try unicodeEscape()
                     } else if ![34, 92, 47, 98, 102, 110, 114, 116].contains(escape) {
                         throw Problem.invalid
                     }
@@ -372,14 +396,9 @@ enum GraphQLHTTP {
             let a = lhs.flow, b = rhs.flow
             return lhs.spool === rhs.spool && lhs.availability == rhs.availability && a.id == b.id
                 && a.method == b.method && a.methodTruncated == b.methodTruncated
-                && sameText(a.url, b.url) && a.urlTruncated == b.urlTruncated && a.status == b.status
+                && UTF8Bytes.equal(a.url, b.url) && a.urlTruncated == b.urlTruncated && a.status == b.status
                 && a.error == b.error && a.interrupted == b.interrupted && a.isLocallySent == b.isLocallySent
                 && a.requestStreamed == b.requestStreamed && a.request == b.request && a.response == b.response
-        }
-
-        private static func sameText(_ a: String?, _ b: String?) -> Bool {
-            guard let a, let b else { return a == nil && b == nil }
-            return a.utf8.elementsEqual(b.utf8)
         }
 
         func load() async throws -> Inspection {

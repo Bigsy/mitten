@@ -37,6 +37,22 @@ final class ReplayTests: XCTestCase {
         XCTAssertThrowsError(try ReplayDraft(flow))
     }
 
+    func testInconsistentPreviewLengthsCannotSupplyReplayOrCurl() throws {
+        var flow = original()
+        for invalid in [BodyPreview(kind: .empty, byteCount: 1),
+                        BodyPreview(kind: .text, text: "é", byteCount: 1, replayUTF8: true),
+                        BodyPreview(kind: .text, text: "é", byteCount: 3, replayUTF8: true),
+                        BodyPreview(kind: .text, byteCount: 0, replayUTF8: true)] {
+            flow.request.body = invalid
+            XCTAssertThrowsError(try ReplayInput(flow, hasSpool: false))
+        }
+        flow.request.body = .init(kind: .text, text: "é", byteCount: 2, replayUTF8: true)
+        XCTAssertEqual(try ReplayInput(flow, hasSpool: false).body, "é")
+        flow.request.stored = .init(bytes: 3, complete: true)
+        flow.request.body?.byteCount = 3
+        XCTAssertNotNil(try ReplayInput(flow, hasSpool: true).wire)
+    }
+
     func testDraftIsIndependentAndTransportHeadersAreRebuilt() throws {
         let source = original()
         var draft = try ReplayDraft(source)
@@ -179,6 +195,51 @@ extension ReplayTests {
         XCTAssertNil(replayPreviewText(Data([0x61, 0xe0, 0xa0]), prefix: false))
         XCTAssertEqual(replayPreviewText(Data([0x61, 0xe0, 0xa0]), prefix: true), "a")
         XCTAssertEqual(replayPreviewText(Data([0x61, 0xf0, 0x9f, 0x99]), prefix: true), "a")
+    }
+
+    func testByteDistinctEquivalentBodyInvalidatesOpenReplay() async throws {
+        let store = FlowStore()
+        store.begin("unicode")
+        func update(_ text: String) {
+            let message = MessageSnapshot(headers: [Header("Content-Type", "text/plain")],
+                                          body: .init(kind: .text, text: text, truncated: false,
+                                                      byteCount: text.utf8.count, replayUTF8: true))
+            store.apply([.event(.init(sessionID: "unicode", type: .request, flowID: "row", method: "POST",
+                                      url: "http://127.0.0.1:1/", request: message))], from: "unicode")
+        }
+        update("é e\u{301}")
+        store.selectedID = "row"
+        let draft = try await store.editRequest("row")
+        update("e\u{301} é")
+        XCTAssertThrowsError(try store.sendRequest(draft)) { XCTAssertTrue($0.localizedDescription.contains("changed")) }
+        XCTAssertEqual(store.order, ["row"])
+    }
+
+    func testComposedUTF8BOMSurvivesCaptureCopyAndResend() async throws {
+        let base = try startReplayOrigin()
+        let store = FlowStore()
+        defer { store.discardBodiesNow() }
+        var draft = ReplayDraft()
+        draft.url = base + "/upload?marker=bom"
+        draft.method = "POST"
+        draft.headers = "Content-Type: text/plain"
+        draft.body = "\u{FEFF}Parcel"
+        let bytes = Data(draft.body.utf8)
+        XCTAssertEqual(replayPreviewText(bytes + Data([0xf0, 0x9f]), prefix: true), draft.body)
+        try store.sendRequest(draft)
+        let id = try XCTUnwrap(store.selectedID)
+        let flow = try await finishedReplay(store, id)
+        XCTAssertEqual(flow.request.body?.text, draft.body)
+        let file = try makeTemporaryDirectory().appendingPathComponent("bom.mitten")
+        try store.snapshot().write(to: file)
+        try store.restore(CaptureFile.read(from: file), name: "bom.mitten")
+        let curl = try await store.curlRequest(id)
+        XCTAssertTrue(curl.text.contains(bytes.base64EncodedString()))
+        let replay = try await store.editRequest(id)
+        try await store.sendEditedRequest(replay)
+        _ = try await finishedReplay(store, XCTUnwrap(store.selectedID))
+        let uploads = try await originJSON([UploadEvidence].self, base + "/uploads")
+        XCTAssertEqual(uploads.map(\.sha256), [hash(bytes), hash(bytes)])
     }
 
     func testAReusedRowIDCannotSendAnEarlierEditorDraft() async throws {

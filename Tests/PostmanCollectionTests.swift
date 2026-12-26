@@ -32,6 +32,21 @@ final class PostmanCollectionTests: XCTestCase {
         }
     }
 
+    func testAmbiguousURLAndTrailingCommasDoNotBecomeDrafts() throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("collection.json")
+        for request in [#""url":"https://one.test","u\u0072l":"https://two.test""#, #""url":"https://one.test","#] {
+            let text = #"{"info":{"name":"Test","schema":"\#(Self.schema)"},"item":[{"request":{"method":"GET",\#(request)}}]}"#
+            try Data(text.utf8).write(to: file)
+            XCTAssertThrowsError(try PostmanCollection.read(from: file))
+        }
+    }
+
+    func testCombiningScalarsCannotExpandFolderLabelsWithoutBound() throws {
+        let label = "a" + String(repeating: "\u{301}", count: 100_000)
+        let entry = try XCTUnwrap(read([["name": label, "item": [request()]]]).entries.first)
+        XCTAssertEqual(entry.context?.unicodeScalars.count, 160)
+    }
+
     func testExportShapeKeepsOrderFoldersAndLiteralFields() throws {
         let collection = try PostmanCollection.read(from: Self.fixture)
         XCTAssertEqual(collection.name, "Parcel Development")

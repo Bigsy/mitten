@@ -231,7 +231,7 @@ struct OpenAPIDescription {
                 throw Problem("The OpenAPI JSON examples are malformed.")
             }
             if let example = json["example"] {
-                return try JSONSerialization.data(withJSONObject: example, options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes])
+                return try RequestImport.exampleData(example)
             }
         }
         guard !required else { throw Problem("The required OpenAPI body needs an inline application/json example.") }

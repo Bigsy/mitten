@@ -109,20 +109,6 @@ struct ResponseComparison: Equatable {
         }
 
         var hasHeaderList: Bool { headers != nil && !headersTruncated }
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            guard lhs.request == rhs.request, lhs.status == rhs.status, lhs.statusLabel == rhs.statusLabel,
-                  lhs.headersTruncated == rhs.headersTruncated, lhs.headersMayBeCombined == rhs.headersMayBeCombined,
-                  lhs.isHARRepresentation == rhs.isHARRepresentation, lhs.body == rhs.body else { return false }
-            switch (lhs.headers, rhs.headers) {
-            case (nil, nil): return true
-            case let (a?, b?):
-                return a.elementsEqual(b) { first, second in
-                    first.name.utf8.elementsEqual(second.name.utf8) && first.value.utf8.elementsEqual(second.value.utf8)
-                }
-            default: return false
-            }
-        }
     }
 
     var statusChange: String {
@@ -150,7 +136,7 @@ struct ResponseComparison: Equatable {
         return Set(before.keys).union(after.keys).sorted().compactMap { name in
             let a = before[name] ?? []
             let b = after[name] ?? []
-            let differs = !a.elementsEqual(b) { $0.utf8.elementsEqual($1.utf8) }
+            let differs = !a.elementsEqual(b, by: UTF8Bytes.equal)
             guard differs || includingMatches else { return nil }
             let kind: String
             if !original.hasHeaderList || !replay.hasHeaderList { kind = "Incomplete" }

@@ -203,6 +203,46 @@ final class HARImportTests: XCTestCase {
         }
     }
 
+    func testSubmillisecondStartTimesSurviveImportAndReExport() throws {
+        let folder = try makeTemporaryDirectory()
+        let url = folder.appendingPathComponent("timing.har")
+        let timestamps = ["1970-01-01T00:00:00.100100Z", "1970-01-01T01:00:00.100800+01:00",
+                          "1969-12-31T23:00:01.987654-0100", "1970-01-01T00:00:02.9999998Z"]
+        let entries = timestamps.map { entry().replacingOccurrences(of: "1970-01-01T00:00:00Z", with: $0) }
+        try Data(document(entries.joined(separator: ",")).utf8).write(to: url)
+        let flows = try HARImport.read(from: url).capture.flows
+        for (flow, expected) in zip(flows, [0.100100, 0.100800, 1.987654, 2.9999998]) {
+            XCTAssertEqual(try XCTUnwrap(flow.started), expected, accuracy: 1e-9)
+        }
+        try HARExport(flows: flows).write(to: url)
+        let saved = try HARImport.read(from: url).capture.flows
+        XCTAssertEqual(saved.count, timestamps.count)
+        for (flow, expected) in zip(saved, [0.100100, 0.100800, 1.987654, 3.0]) {
+            XCTAssertEqual(try XCTUnwrap(flow.started), expected, accuracy: 1e-9)
+        }
+    }
+
+    func testExpandedLatin1PreviewsFitTheUTF8BudgetAndKeepAllOriginalBytes() throws {
+        let folder = try makeTemporaryDirectory()
+        let url = folder.appendingPathComponent("latin1.har")
+        let exact = Data(repeating: 0xe9, count: BodyPreview.limit / 2)
+        let expanded = Data([0x41]) + exact
+        let request = #"{"method":"POST","url":"https://example.test/","postData":{"_encoding":"base64","mimeType":"text/plain; charset=iso-8859-1","text":"\#(exact.base64EncodedString())"}}"#
+        let response = #"{"status":200,"content":{"encoding":"base64","mimeType":"text/plain; charset=iso-8859-1","text":"\#(expanded.base64EncodedString())"}}"#
+        try Data(document(entry(request: request, response: response)).utf8).write(to: url)
+        let archive = try HARImport.read(from: url, spoolRoot: folder.appendingPathComponent("private/bodies"))
+        defer { archive.spool?.discardNow() }
+        let flow = try XCTUnwrap(archive.capture.flows.first)
+        XCTAssertEqual(flow.request.body?.size, BodyPreview.limit)
+        XCTAssertEqual(flow.request.body?.truncated, false)
+        XCTAssertEqual(flow.response.body?.size, BodyPreview.limit - 1)
+        XCTAssertEqual(flow.response.body?.truncated, true)
+        XCTAssertEqual(flow.response.body?.text, "A" + String(repeating: "é", count: exact.count - 1))
+        XCTAssertEqual(flow.response.body?.byteCount, expanded.count)
+        XCTAssertEqual(try bytes(flow, .request, archive), exact)
+        XCTAssertEqual(try bytes(flow, .response, archive), expanded)
+    }
+
     func testBodyMemberOrdersWithSplitBase64AndUnicode() throws {
         let folder = try makeTemporaryDirectory()
         let root = folder.appendingPathComponent("private/bodies")

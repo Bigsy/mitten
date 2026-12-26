@@ -29,7 +29,7 @@ struct RequestComparison: Equatable {
             self.replay = replay
             (originalComplete, replayComplete) = complete
             if !originalComplete || !replayComplete { kind = "Incomplete" }
-            else if original.elementsEqual(replay, by: RequestComparison.sameText) { kind = "Unchanged" }
+            else if original.elementsEqual(replay, by: UTF8Bytes.equal) { kind = "Unchanged" }
             else if original.isEmpty { kind = "Added" }
             else if replay.isEmpty { kind = "Removed" }
             else { kind = "Changed" }
@@ -114,28 +114,6 @@ struct RequestComparison: Equatable {
         return values
     }
 
-    static func sameText(_ lhs: String?, _ rhs: String?) -> Bool {
-        guard var lhs, var rhs else { return lhs == nil && rhs == nil }
-        return lhs.withUTF8 { a in
-            rhs.withUTF8 { b in
-                a.count == b.count && (a.baseAddress == b.baseAddress || a.elementsEqual(b))
-            }
-        }
-    }
-
-    static func sameHeaders(_ lhs: [Header]?, _ rhs: [Header]?) -> Bool {
-        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
-        guard lhs.count == rhs.count else { return false }
-        // Selected rows usually share storage with their snapshots during unrelated deliveries.
-        return lhs.withUnsafeBufferPointer { a in
-            rhs.withUnsafeBufferPointer { b in
-                a.baseAddress == b.baseAddress || a.elementsEqual(b) {
-                    sameText($0.name, $1.name) && sameText($0.value, $1.value)
-                }
-            }
-        }
-    }
-
     /// Delimiters are ASCII bytes. The raw URL can contain an encoded delimiter or an invalid fragment.
     private struct Target {
         let raw: String
@@ -187,10 +165,10 @@ struct RequestComparison: Equatable {
         }
 
         static func == (lhs: Self, rhs: Self) -> Bool {
-            guard sameText(lhs.id, rhs.id), lhs.methodTruncated == rhs.methodTruncated, lhs.urlTruncated == rhs.urlTruncated,
+            guard UTF8Bytes.equal(lhs.id, rhs.id), lhs.methodTruncated == rhs.methodTruncated, lhs.urlTruncated == rhs.urlTruncated,
                   lhs.headersTruncated == rhs.headersTruncated, lhs.prepared == rhs.prepared,
-                  sameText(lhs.method, rhs.method), sameText(lhs.url, rhs.url), lhs.body == rhs.body else { return false }
-            return sameHeaders(lhs.headers, rhs.headers)
+                  UTF8Bytes.equal(lhs.method, rhs.method), UTF8Bytes.equal(lhs.url, rhs.url), lhs.body == rhs.body else { return false }
+            return lhs.headers == rhs.headers
         }
     }
 }

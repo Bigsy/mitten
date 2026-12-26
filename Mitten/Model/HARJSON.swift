@@ -297,12 +297,12 @@ struct HARJSON {
         return value
     }
 
-    mutating func number(retain: Bool = true) throws -> String {
+    mutating func number(retain: Bool = true, limit: Int = 128) throws -> String {
         try whitespace()
         var bytes: [UInt8] = []
         func append(_ byte: UInt8, to json: inout Self) throws {
             if retain {
-                guard bytes.count < 128 else { throw json.problem("Number exceeds 128 digits and punctuation bytes.") }
+                guard bytes.count < limit else { throw json.problem("Number exceeds \(limit) digits and punctuation bytes.") }
                 bytes.append(byte)
             }
             json.index += 1

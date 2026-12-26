@@ -72,7 +72,8 @@ final class ReplayBodyRetention {
 
 /// Uses the longest valid UTF-8 prefix when the preview cap splits the last scalar.
 func replayPreviewText(_ bytes: Data, prefix: Bool) -> String? {
-    if let text = String(data: bytes, encoding: .utf8) { return text }
+    // Foundation's UTF-8 decoder strips a leading BOM. A complete preview can itself be replayed.
+    if let text = String(validating: bytes, as: UTF8.self) { return text }
     guard prefix, let start = bytes.suffix(3).lastIndex(where: { $0 & 0xc0 != 0x80 }) else { return nil }
     let lead = bytes[start]
     guard let width = UTF8Bytes.width(lead: lead), width > 1 else { return nil }
@@ -85,7 +86,7 @@ func replayPreviewText(_ bytes: Data, prefix: Bool) -> String? {
         default: break
         }
     }
-    return String(data: bytes[..<start], encoding: .utf8)
+    return String(validating: bytes[..<start], as: UTF8.self)
 }
 
 /// A native bound stream lets Foundation apply backpressure. Only the output queue touches the

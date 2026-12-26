@@ -47,10 +47,33 @@ final class ReplayStoredBodyTests: XCTestCase {
         flow.request.stored?.released = true
         XCTAssertThrowsError(try ReplayInput(flow, hasSpool: true))
         flow.request.body = .init(kind: .text, text: "attested", replayUTF8: true)
+        XCTAssertThrowsError(try ReplayInput(flow, hasSpool: true))
+        flow.request.stored?.bytes = "attested".utf8.count
         XCTAssertEqual(try ReplayInput(flow, hasSpool: true).body, "attested")
         flow.request.replayUnsupported = "Request trailers are not supported for replay."
         XCTAssertThrowsError(try ReplayInput(flow, hasSpool: true))
         XCTAssertEqual(spool.openCount, 0)
+    }
+
+    func testConflictingCompleteLengthRequiresTheVerifiedBody() throws {
+        let spool = try SpoolFixture(self).spool()
+        let bytes = Data("abc".utf8)
+        let record = try spool.keep(bytes, "length", side: .request)
+        let message = MessageSnapshot(headers: [Header("Content-Type", "text/plain")], stored: record.body)
+        var flow = TrafficFlow(id: record.flowID, method: "POST", url: "https://parcel.test/", request: message)
+        for preview in [BodyPreview(kind: .empty, byteCount: 0),
+                        BodyPreview(kind: .text, text: "é", byteCount: 2, replayUTF8: true)] {
+            flow.request.body = preview
+            XCTAssertThrowsError(try ReplayInput(flow, hasSpool: false))
+            let input = try ReplayInput(flow, hasSpool: true)
+            XCTAssertNotNil(input.wire)
+            XCTAssertEqual(try input.loadDraft(from: spool).prepared().httpBody, bytes)
+            XCTAssertTrue(try CurlCommand(input, from: spool).text.contains(bytes.base64EncodedString()))
+        }
+        // A partial file is only a prefix and says nothing about the complete length.
+        flow.request.stored = .init(bytes: 1, complete: false, reason: .bodyLimit)
+        flow.request.body = .init(kind: .text, text: "é", byteCount: 2, replayUTF8: true)
+        XCTAssertEqual(try ReplayInput(flow, hasSpool: false).body, "é")
     }
 
     func testStoredTextDecodesStrictlyAndRetainsTheEditedRequestForReplay() async throws {
@@ -127,6 +150,11 @@ final class ReplayStoredBodyTests: XCTestCase {
         let wrongCharset = try await store.editRequest("ascii")
         XCTAssertNotNil(wrongCharset.wire)
         XCTAssertTrue(wrongCharset.wireReason?.contains("ASCII") == true)
+        let marked = Data("\u{FEFF}text".utf8)
+        try storedRequest(store, spool: spool, id: "bom", url: url, bytes: marked)
+        let bom = try await store.editRequest("bom")
+        XCTAssertNil(bom.wire)
+        XCTAssertEqual(try bom.prepared().httpBody, marked)
         try storedRequest(store, spool: spool, id: "bad-utf8", url: url, bytes: Data([0xff]))
         let invalid = try await store.editRequest("bad-utf8")
         XCTAssertNotNil(invalid.wire)

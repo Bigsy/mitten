@@ -323,7 +323,10 @@ final class HARImport {
         message.body = .init(kind: .binary, mime: body.mime, byteCount: bytes)
         if let request = BodyRequest(flowID: flowID, side: side, message: message),
            case .success(let preview) = BodyLoader.text(prefix, request: request, partial: prefix.count < bytes) {
-            message.body = .init(kind: .text, text: preview, truncated: prefix.count < bytes, mime: body.mime, byteCount: bytes)
+            // A byte of Latin-1, for example, can take two bytes in the UTF-8 preview budget.
+            let text = UTF8Bytes.prefix(preview, limit: previewLimit)
+            message.body = .init(kind: .text, text: text, truncated: prefix.count < bytes || text.utf8.count < preview.utf8.count,
+                                 mime: body.mime, byteCount: bytes)
         }
     }
 
@@ -355,23 +358,22 @@ final class HARImport {
     }
 
     private static func timestamp(_ raw: String) -> Double? {
-        guard raw.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})\z"#,
-                        options: .regularExpression) != nil else { return nil }
-        let format = raw.contains(".") ? fractionalTimestamp : wholeTimestamp
-        return format.date(from: raw)?.timeIntervalSince1970
+        // DateFormatter only retains milliseconds. Parse the zone with the whole second
+        // and add the fraction separately so close requests keep their relative timing.
+        let pattern = #/([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.[0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})/#
+        guard let parts = raw.wholeMatch(of: pattern),
+              let date = wholeTimestamp.date(from: String(parts.1) + parts.3) else { return nil }
+        return date.timeIntervalSince1970 + (parts.2.flatMap { Double($0) } ?? 0)
     }
 
-    private static let fractionalTimestamp = timestampFormatter(".SSS")
-    private static let wholeTimestamp = timestampFormatter("")
-
-    private static func timestampFormatter(_ fractional: String) -> DateFormatter {
+    private static let wholeTimestamp: DateFormatter = {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.calendar = Calendar(identifier: .iso8601)
         format.isLenient = false
-        format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss\(fractional)XXXXX"
+        format.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXXXX"
         return format
-    }
+    }()
 
     private struct Base64 {
         var remainder = Data()

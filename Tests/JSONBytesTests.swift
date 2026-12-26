@@ -36,6 +36,15 @@ final class JSONBytesTests: XCTestCase {
         }
     }
 
+    func testPreviewPrefixStopsBeforeASplitScalar() {
+        let value = "aé€📦"
+        for (limit, prefix) in ["", "a", "a", "aé", "aé", "aé", "aé€", "aé€", "aé€", "aé€", value].enumerated() {
+            XCTAssertEqual(UTF8Bytes.prefix(value, limit: limit), prefix)
+        }
+        XCTAssertEqual(UTF8Bytes.prefix("e\u{301}", limit: 1), "e")
+        XCTAssertEqual(UTF8Bytes.prefix("", limit: 0), "")
+    }
+
     func testTheDepthLimit() {
         XCTAssertEqual(JSONLimits.depth, 64)
         XCTAssertEqual(JSONFormatter.depthLimit, JSONLimits.depth)

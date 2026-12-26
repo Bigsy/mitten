@@ -100,8 +100,8 @@ struct GraphQLHTTPInspector: View {
     }
 
     static func short(_ value: String) -> String {
-        let prefix = value.utf8.prefix(100)
-        return FormattedPayload.visibleText(String(decoding: prefix, as: UTF8.self)) + (prefix.endIndex < value.utf8.endIndex ? "…" : "")
+        let prefix = UTF8Bytes.prefix(value, limit: 100)
+        return FormattedPayload.visibleText(prefix) + (prefix.utf8.count < value.utf8.count ? "…" : "")
     }
 }
 

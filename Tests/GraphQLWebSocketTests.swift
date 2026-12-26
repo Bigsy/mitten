@@ -12,6 +12,18 @@ final class GraphQLWebSocketTests: XCTestCase {
         XCTAssertNil(GraphQLWebSocketProtocol(negotiatedHeaders: []))
     }
 
+    func testInvalidUnicodeInDocumentDoesNotNameTheSubscriptionOrBreakItsLink() throws {
+        let history = try history([
+            text(1, true, #"{"type":"subscribe","id":"1","payload":{"query":"subscription Track { order(id: \"\\uD800\") }"}}"#),
+            text(2, false, #"{"type":"error","id":"1","payload":[]}"#)
+        ])
+        let index = try GraphQLWebSocketIndex(history: history, subprotocol: .transport)
+        let lifetime = try XCTUnwrap(index.link(for: 2)?.lifetime)
+        XCTAssertNil(lifetime.operation?.name)
+        XCTAssertEqual(lifetime.messages, [1, 2])
+        XCTAssertEqual(lifetime.state, .failed)
+    }
+
     func testInterleavedOperationsTerminalErrorsAndIDReuse() throws {
         let history = try history([
             start(1, id: "order", name: "TrackOrder"),

@@ -58,20 +58,27 @@ struct ReplayDraft: Identifiable, Sendable {
         return (method, url, headers)
     }
 
-    fileprivate static func legacyText(_ preview: BodyPreview) throws -> String {
+    fileprivate static func legacyText(_ preview: BodyPreview, stored: StoredBody?) throws -> String {
         func reject(_ message: String) throws -> Never { throw ReplayProblem(message: message) }
         guard preview.truncated != true else { try reject("Request body is truncated.") }
+        let text: String
         switch preview.kind {
-        case .empty: break
+        case .empty: text = ""
         case .text:
-            guard preview.replayUTF8 == true else {
+            guard preview.replayUTF8 == true, let value = preview.text else {
                 try reject("Only complete, uncompressed UTF-8 text can be replayed.")
             }
+            text = value
         case .released: try reject("Request body was released from memory.")
         case .binary: try reject("Binary request bodies are not supported.")
         case .unavailable: try reject("Request body is unavailable.")
         }
-        return preview.text ?? ""
+        // A complete record still describes the wire length after its file has been released.
+        let count = text.utf8.count
+        if preview.byteCount.map({ $0 != count }) == true || (stored?.complete == true && stored?.bytes != count) {
+            try reject("The request preview does not match its captured length.")
+        }
+        return text
     }
 
     private static let managed: Set<String> = ["host", "content-length", "transfer-encoding", "connection",
@@ -237,6 +244,13 @@ struct ReplayInput: Equatable, Sendable {
     let body: String
     let wire: ReplayWire?
 
+    // This equality guards against sending or copying an earlier revision of a captured request.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        UTF8Bytes.equal(lhs.originalID, rhs.originalID) && UTF8Bytes.equal(lhs.method, rhs.method)
+            && UTF8Bytes.equal(lhs.url, rhs.url) && lhs.headers == rhs.headers
+            && UTF8Bytes.equal(lhs.body, rhs.body) && lhs.wire == rhs.wire
+    }
+
     var draft: ReplayDraft {
         let fields = wire == nil ? headers : headers.filter { $0.name.lowercased() != "content-encoding" }
         var draft = ReplayDraft(originalID: originalID, method: method, url: url, headers: fields, body: body, wire: wire)
@@ -258,7 +272,7 @@ struct ReplayInput: Equatable, Sendable {
         self.method = method
         self.url = url
         self.headers = headers
-        let legacy = Result { try ReplayDraft.legacyText(preview) }
+        let legacy = Result { try ReplayDraft.legacyText(preview, stored: flow.request.stored) }
         if let text = try? legacy.get(), (try? ReplayDraft(originalID: originalID, method: method, url: url,
                                                             headers: headers, body: text, wire: nil).validated()) != nil {
             body = text
@@ -334,7 +348,7 @@ struct ReplayInput: Equatable, Sendable {
                 } write: { decoded.append($0) }
                 switch outcome.end {
                 case .complete:
-                    if let text = String(data: decoded, encoding: .utf8), decoded.elementsEqual(text.utf8) {
+                    if let text = String(validating: decoded, as: UTF8.self) {
                         var editable = draft
                         do { try editable.useDecodedText(text); return editable }
                         catch { unchanged.wireReason = error.localizedDescription }

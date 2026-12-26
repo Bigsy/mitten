@@ -25,6 +25,26 @@ enum JSONBytes {
 }
 
 enum UTF8Bytes {
+    /// Captured text can have the same Unicode meaning and different wire bytes.
+    /// Shared storage is common when comparing snapshots during live capture.
+    static func equal(_ lhs: String?, _ rhs: String?) -> Bool {
+        guard var lhs, var rhs else { return lhs == nil && rhs == nil }
+        return lhs.withUTF8 { a in
+            rhs.withUTF8 { b in
+                a.count == b.count && (a.baseAddress == b.baseAddress || a.elementsEqual(b))
+            }
+        }
+    }
+
+    /// The longest prefix that fits, without splitting a scalar or adding a replacement character.
+    static func prefix(_ text: String, limit: Int) -> String {
+        let bytes = text.utf8
+        guard bytes.count > limit else { return text }
+        var end = bytes.index(bytes.startIndex, offsetBy: limit)
+        while bytes[end] & 0xc0 == 0x80 { bytes.formIndex(before: &end) }
+        return String(decoding: bytes[..<end], as: UTF8.self)
+    }
+
     /// How many bytes the sequence starting with `lead` takes: 1 for ASCII, 2 to 4 for a lead byte UTF-8
     /// allows (C2 to F4). Nil for a continuation byte or a byte UTF-8 never uses.
     static func width(lead: UInt8) -> Int? {

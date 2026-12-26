@@ -101,6 +101,30 @@ final class GraphQLHTTPTests: XCTestCase {
         XCTAssertNil(parsed.problem)
     }
 
+    func testStringEscapesMustRepresentUnicodeScalars() throws {
+        func operation(_ escape: String) throws -> GraphQLOperation {
+            try GraphQLOperation.parse(["query": #"query Order { item(id: "\#(escape)") }"#])
+        }
+        for valid in [#"\u0000"#, #"\u00E9"#, #"\uD83D\uDCE6"#, #"\u{1F4E6}"#, #"\u{0010ffff}"#, #"\\uD800"#] {
+            XCTAssertEqual(try operation(valid).name, "Order", valid)
+        }
+        for invalid in [#"\uD800"#, #"\uDC00"#, #"\uD83D\u0041"#, #"\uD800X\uDC00"#,
+                        #"\u{}"#, #"\u{d800}"#, #"\u{110000}"#, #"\u{100000000}"#, #"\uD800\u{DC00}"#] {
+            let parsed = try operation(invalid)
+            XCTAssertNil(parsed.kind, invalid)
+            XCTAssertNil(parsed.name, invalid)
+            XCTAssertNotNil(parsed.problem, invalid)
+        }
+        let block = try GraphQLOperation.parse(["query": #"query Order { item(id: """\uD800""") }"#])
+        XCTAssertEqual(block.name, "Order")
+    }
+
+    func testShortLabelNeverSplitsAScalar() {
+        let label = String(repeating: "a", count: 99)
+        XCTAssertEqual(GraphQLHTTPInspector.short(label + "📦"), label + "…")
+        XCTAssertEqual(GraphQLHTTPInspector.short(label + "b"), label + "b")
+    }
+
     func testInvalidOrAmbiguousDocumentsDoNotEstablishOperation() throws {
         for query in ["query Missing", "query Broken { }", "query A { x } query B { y }", "query A { x } query A { x }",
                       "query A { x } { y }", "query Broken { f(arg:) }", "query Broken { f(3) }", "fragment F on X { x }",

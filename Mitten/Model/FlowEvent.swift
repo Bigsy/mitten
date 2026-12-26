@@ -4,6 +4,10 @@ struct Header: Codable, Equatable, Sendable {
     let name: String
     let value: String
 
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        UTF8Bytes.equal(lhs.name, rhs.name) && UTF8Bytes.equal(lhs.value, rhs.value)
+    }
+
     init(_ name: String, _ value: String) {
         self.name = name
         self.value = value
@@ -49,16 +53,7 @@ struct BodyPreview: Codable, Equatable, Sendable {
         // Body revisions preserve the Unicode scalar spelling that was captured.
         lhs.kind == rhs.kind && lhs.truncated == rhs.truncated && lhs.mime == rhs.mime
             && lhs.byteCount == rhs.byteCount && lhs.replayUTF8 == rhs.replayUTF8 && lhs.contentType == rhs.contentType
-            && sameText(lhs.text, rhs.text)
-    }
-
-    private static func sameText(_ lhs: String?, _ rhs: String?) -> Bool {
-        guard var lhs, var rhs else { return lhs == nil && rhs == nil }
-        return lhs.withUTF8 { left in
-            rhs.withUTF8 { right in
-                left.count == right.count && (left.baseAddress == right.baseAddress || left.elementsEqual(right))
-            }
-        }
+            && UTF8Bytes.equal(lhs.text, rhs.text)
     }
 
     var label: String? {
