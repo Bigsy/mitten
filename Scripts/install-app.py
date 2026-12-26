@@ -10,21 +10,17 @@ import subprocess
 import sys
 import tempfile
 
-from release_common import EXTENSION, HOST, host_requirement
+from release_common import ENGINE, EXTENSION, HOST, PROVIDER, developer_id_requirement, host_requirement
 
-PROVIDER = f'Contents/Library/SystemExtensions/{EXTENSION}.systemextension'
-ENGINE = 'Contents/Helpers/mitmproxy.app/Contents/MacOS/mitmdump'
 ENGINE_PREFLIGHT_TIMEOUT = 30
 RENAME_SWAP = 0x00000002
 RENAME_EXCL = 0x00000004
 
 
 def verify_identity(app, *, developer_id):
+    requirement = developer_id_requirement if developer_id else host_requirement
     for bundle, identifier in ((app, HOST), (app / PROVIDER, EXTENSION)):
-        requirement = host_requirement(identifier)
-        if developer_id:
-            requirement += ' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
-        subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', '=' + requirement, bundle],
+        subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', '=' + requirement(identifier), bundle],
                        check=True)
 
 

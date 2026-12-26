@@ -95,7 +95,10 @@ struct TrafficQuery: Sendable {
                     return .host(String(parts.1), port: port)
                 }
                 return .host(value, port: nil)
-            case "port": return Int(value).flatMap { (1...65535).contains($0) ? .port($0) : nil } ?? .invalid
+            case "port":
+                guard value.utf8.allSatisfy({ (48...57).contains($0) }),
+                      let port = Int(value), (1...65535).contains(port) else { return .invalid }
+                return .port(port)
             case "method": return .method(value)
             case "system":
                 guard value == "hide" else { return .text(token.text) }
@@ -150,6 +153,36 @@ struct TrafficQuery: Sendable {
             if case .header = $0 { return true }
             return false
         })
+    }
+
+    /// Suggest a watch only for a single destination. A header or body can mention an
+    /// unrelated localhost URL, so inspect the parsed clauses instead of scanning the filter.
+    var localhostPort: UInt16? {
+        var ports = Set<Int>()
+        var hosts = Set<String>()
+        for term in terms {
+            switch term {
+            case .host(let name, let port):
+                // Host searches allow fragments, but a fragment alone cannot identify localhost.
+                guard ["localhost", "127.0.0.1", "[::1]"].contains(name) else { return nil }
+                hosts.insert(name)
+                if let port { ports.insert(port) }
+            case .port(let port):
+                ports.insert(port)
+            case .text(let text):
+                let address = #/^(?:(?:https?|wss?):\/\/)?(localhost|127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})(?:[\/?#]|$)/#
+                if let match = text.firstMatch(of: address), let port = Int(match.2) {
+                    hosts.insert(String(match.1))
+                    ports.insert(port)
+                }
+            case .invalid: return nil
+            default: continue
+            }
+        }
+        guard hosts.count <= 1, ports.count == 1, let port = ports.first else { return nil }
+        // All Apps also captures these ports on other hosts.
+        if hosts.isEmpty && [80, 443, 8080, 8443].contains(port) { return nil }
+        return UInt16(exactly: port)
     }
 
     static func removingFullBodyTerms(from query: String) -> String {

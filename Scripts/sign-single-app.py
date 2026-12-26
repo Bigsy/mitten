@@ -4,6 +4,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -12,14 +13,12 @@ import subprocess
 import tempfile
 
 from release_common import (
-    APP_PROXY_CLASS, EXTENSION, EXTENSION_BUILD, EXTENSION_DISPLAY_NAME, EXTENSION_VERSION, HOST,
-    LAUNCHER_MODULE, LAUNCHER_PROTOCOL, ROOT, TEAM, developer_id_requirement, run,
+    APP_PROXY_CLASS, ENGINE, EXTENSION, EXTENSION_BUILD, EXTENSION_DISPLAY_NAME, EXTENSION_VERSION, HOST,
+    LAUNCHER_MODULE, LAUNCHER_PROTOCOL, PROVIDER, ROOT, RUNTIME_LOCK, TEAM, developer_id_requirement, run,
 )
 
-PROVIDER = f'Contents/Library/SystemExtensions/{EXTENSION}.systemextension'
 APP_PROXY_ENTITLEMENT = 'app-proxy-provider-systemextension'
 SPARKLE_FRAMEWORK = 'Contents/Frameworks/Sparkle.framework'
-SPARKLE_NOTICE = 'Sparkle-LICENSE.txt'
 SPARKLE_HELPERS = (
     'Versions/B/XPCServices/Installer.xpc',
     'Versions/B/XPCServices/Downloader.xpc',
@@ -30,7 +29,7 @@ SPARKLE_HELPERS = (
 # Third-party notices the app ships beside the runtime's (Contents/Resources/CaptureRuntime).
 NOTICES = {
     'zstd-LICENSE.txt': ROOT / 'Mitten/Vendor/zstd/zstd-LICENSE.txt',
-    SPARKLE_NOTICE: ROOT / 'Mitten/Vendor/Sparkle-LICENSE.txt',
+    'Sparkle-LICENSE.txt': ROOT / 'Mitten/Vendor/Sparkle-LICENSE.txt',
 }
 # These are distributed instructions and sources for replacing the engine, not
 # merely labels. flow-status.patch includes the provider's IPC and test sources.
@@ -90,11 +89,9 @@ def verified_profile(profile_bytes):
         return plistlib.loads(decoded)
 
 
-def check_notices(app, *, with_sparkle):
+def check_notices(app):
     """Validate distributed notices and their reviewed dependency inputs offline."""
     for name, source in NOTICES.items():
-        if name == SPARKLE_NOTICE and not with_sparkle:
-            continue
         path = app / 'Contents/Resources' / name
         if not path.is_file() or path.read_bytes() != source.read_bytes():
             raise ValueError('The app is missing the third-party notice ' + name +
@@ -131,17 +128,23 @@ def check_notices(app, *, with_sparkle):
         if len(matches) != 1:
             raise ValueError('Notice inventory must contain one reviewed source and license for ' + name +
                              ' ' + version + ' at ' + url + '. Restore the source inventory and regenerate notices.')
-    for name, key, expected in (
-            ('single-app.json', 'mitmproxy_rs_commit', lock['mitmproxy_rs_commit']),
-            ('embedded-engine.json', 'mitmproxy', lock['mitmproxy'])):
-        try:
-            manifest = json.loads((runtime / name).read_bytes())
-            matches = isinstance(manifest, dict) and manifest.get(key) == expected
-        except (OSError, ValueError):
-            matches = False
-        if not matches:
-            raise ValueError('CaptureRuntime/' + name + ' is missing, invalid or stale (' + key +
-                             '). Rebuild the app from the current runtime pin before signing.')
+
+
+def check_engine(app):
+    """Match the executable and receipt that CaptureRuntime verifies before capture."""
+    engine = app.resolve() / ENGINE
+    receipt = app / 'Contents/Resources/CaptureRuntime/embedded-engine.json'
+    try:
+        record = json.loads(receipt.read_bytes())
+        valid = (isinstance(record, dict) and record.get('mitmproxy') == RUNTIME_LOCK['mitmproxy']
+                 and engine.is_file() and engine.resolve() == engine
+                 and os.access(engine, os.X_OK)
+                 and record.get('sha256') == hashlib.sha256(engine.read_bytes()).hexdigest())
+    except (OSError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError('CaptureRuntime/embedded-engine.json is missing, invalid or stale, '
+                         'or mitmdump is missing or changed. Rebuild the app before signing.')
 
 
 def set_provider_permissions(bundle):
@@ -187,19 +190,21 @@ def sign(app, output, host_profile, extension_profile):
     if not valid:
         raise ValueError('The app does not contain the recorded single-app launcher module '
                          '(single-app.json or module missing, invalid or changed). Rebuild before signing.')
+    check_notices(app)
+    if manifest.get('mitmproxy_rs_commit') != RUNTIME_LOCK['mitmproxy_rs_commit']:
+        raise ValueError('CaptureRuntime/single-app.json is missing, invalid or stale (mitmproxy_rs_commit). '
+                         'Rebuild the app from the current runtime pin before signing.')
     sparkle = app / SPARKLE_FRAMEWORK
-    with_sparkle = sparkle.is_symlink() or sparkle.exists()
-    if with_sparkle:
-        if sparkle.is_symlink() or not sparkle.is_dir():
-            raise ValueError('Sparkle.framework must be a directory. Rebuild the app before signing.')
-        framework = sparkle.resolve()
-        for component in ('Versions/B/Sparkle', *SPARKLE_HELPERS):
-            path = sparkle / component
-            valid = path.is_dir() if component.endswith(('.app', '.xpc')) else path.is_file()
-            if not valid or path.resolve() != framework / component:
-                raise ValueError('Sparkle.framework is missing or has invalid ' + component +
-                                 '. Rebuild the app before signing.')
-    check_notices(app, with_sparkle=with_sparkle)
+    if sparkle.is_symlink() or not sparkle.is_dir():
+        raise ValueError('Sparkle.framework must be a directory. Rebuild the app before signing.')
+    framework = sparkle.resolve()
+    for component in ('Versions/B/Sparkle', *SPARKLE_HELPERS):
+        path = sparkle / component
+        valid = path.is_dir() if component.endswith(('.app', '.xpc')) else path.is_file()
+        if not valid or path.resolve() != framework / component:
+            raise ValueError('Sparkle.framework is missing or has invalid ' + component +
+                             '. Rebuild the app before signing.')
+    check_engine(app)
     check_bundle_identities(app)
     identities = subprocess.check_output(['security', 'find-identity', '-v', '-p', 'codesigning'], text=True)
     developer_ids = set(re.findall(r'\b([0-9A-F]{40}) "Developer ID Application:', identities))
@@ -234,17 +239,17 @@ def sign(app, output, host_profile, extension_profile):
     # Keep the original runtime entitlements needed by the frozen Python engine.
     run('codesign', '--force', '--timestamp', '--options', 'runtime', '--preserve-metadata=entitlements',
         '--sign', signing, runtime)
+    check_engine(product)
     # Signing changes the module bytes. Record their shipped digest before sealing the host's resources.
     receipt = product / 'Contents/Resources/CaptureRuntime/single-app.json'
     manifest['module_sha256'] = hashlib.sha256(module.read_bytes()).hexdigest()
     receipt.write_text(json.dumps(manifest, indent=2) + '\n')
-    if with_sparkle:
-        # Sign the updater's nested code before sealing the framework and host app.
-        sparkle = product / SPARKLE_FRAMEWORK
-        for component in SPARKLE_HELPERS:
-            run('codesign', '--force', '--timestamp', '--options', 'runtime', '--preserve-metadata=entitlements',
-                '--sign', signing, sparkle / component)
-        run('codesign', '--force', '--timestamp', '--options', 'runtime', '--sign', signing, sparkle)
+    # Sign the updater's nested code before sealing the framework and host app.
+    sparkle = product / SPARKLE_FRAMEWORK
+    for component in SPARKLE_HELPERS:
+        run('codesign', '--force', '--timestamp', '--options', 'runtime', '--preserve-metadata=entitlements',
+            '--sign', signing, sparkle / component)
+    run('codesign', '--force', '--timestamp', '--options', 'runtime', '--sign', signing, sparkle)
     for identifier, bundle in ((EXTENSION, product / PROVIDER), (HOST, product)):
         info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
         if info['CFBundleIdentifier'] != identifier:

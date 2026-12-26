@@ -25,6 +25,11 @@ python3 -B Scripts/bench-traffic.py --app base=/path/to/base/Mitten.app --app ne
   --repeats 3 --seconds 40 --fail-over 10
 ```
 
+Give each build a unique label and use at least one repeat. Timed runs accept 5 to 600 seconds.
+A comparison with `--fail-over` requires at least two builds and a finite, nonnegative percentage.
+It fails if neither instructions nor CPU can be compared across all repeats.
+Percentiles use the nearest rank, so p95 of 100 sorted samples is the 95th sample.
+
 Each run opens one preview window in the background, plays 20 batches a second of five exchanges (200 frames a second),
 waits for the report and closes that window. Builds alternate inside every scenario, and the order rotates with each
 repeat. `--list` names the scenarios and `--scenario` picks some. With `--fail-over`, the command fails when

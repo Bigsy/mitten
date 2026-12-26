@@ -10,12 +10,12 @@ import subprocess
 import sys
 import tempfile
 
-from release_common import run
+from release_common import ROOT, run
 
-SCRIPTS = Path(__file__).resolve().parent
-ROOT = SCRIPTS.parent
+SCRIPTS = ROOT / 'Scripts'
 BUILD_INPUTS = (
-    'Mitten', 'Mitten.xcodeproj', 'Engine', 'Scripts/build-single-app.py', 'Scripts/release_common.py',
+    'Mitten', 'Mitten.xcodeproj', 'Engine', 'Fixtures/Parcel Sample.mitten',
+    'Scripts/build-single-app.py', 'Scripts/release_common.py',
     'Scripts/sign-single-app.py', 'Scripts/bundle-runtime.py', 'Scripts/prepare-replacement-engine.py',
     'Scripts/mitten', 'Scripts/bundle-cli.py',
     'skills/mitten/SKILL.md', 'docs/cli.md', 'docs/cli-output-v1.schema.json', 'docs/cli-saved-output-v1.schema.json',

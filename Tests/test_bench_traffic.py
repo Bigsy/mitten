@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -13,6 +13,52 @@ bench = load_script("bench_traffic", "Scripts/bench-traffic.py")
 
 
 class BenchTrafficTests(unittest.TestCase):
+    def test_nearest_rank_percentiles(self):
+        self.assertIsNone(bench.percentile([], 0.95))
+        self.assertEqual(bench.percentile([7], 0.5), 7)
+        for n, fraction, expected in ((100, 0.95, 95), (100, 0.99, 99), (20, 0.95, 19),
+                                      (21, 0.95, 20), (6, 0.5, 3), (5, 0.5, 3)):
+            self.assertEqual(bench.percentile(range(n, 0, -1), fraction), expected)
+
+    def test_invalid_arguments_fail_before_launch_or_output(self):
+        with tempfile.TemporaryDirectory() as work:
+            output = Path(work) / "results"
+            executable = Path(work) / "Contents/MacOS/Mitten"
+            executable.parent.mkdir(parents=True)
+            executable.touch()
+            base = ["bench-traffic.py", "--app", f"base={work}", "--output", str(output)]
+            for args, reason in [
+                (["--app", f"base={work}"], "duplicate"),
+                (["--app", f"={work}"], "LABEL=PATH"),
+                (["--app", "new="], "LABEL=PATH"),
+                (["--app", "new"], "LABEL=PATH"),
+                (["--repeats", "0"], "--repeats"),
+                (["--repeats", "-1"], "--repeats"),
+                (["--seconds", "4"], "--seconds"),
+                (["--seconds", "601"], "--seconds"),
+                (["--fail-over", "10"], "at least two"),
+                (["--fail-over", "nan"], "finite"),
+                (["--fail-over", "-1"], "nonnegative"),
+            ]:
+                errors = io.StringIO()
+                with self.subTest(args=args), patch.object(sys, "argv", base + args), redirect_stderr(errors), \
+                     patch.object(bench, "run_once") as launch, self.assertRaises(SystemExit) as exit_status:
+                    bench.main()
+                self.assertEqual(exit_status.exception.code, 2)
+                self.assertIn(reason, errors.getvalue())
+                launch.assert_not_called()
+                self.assertFalse(output.exists())
+
+    def test_comparisons_require_measurements_and_handle_zero_cpu(self):
+        runs = [{"scenario": "idle", "build": label} for label in ("base", "new")]
+        labels = ["base", "new"]
+        self.assertEqual(bench.regressions(runs, labels, None), [])
+        self.assertIn("insufficient", bench.regressions(runs, labels, 10)[0])
+        runs[0]["cpuAverage"], runs[1]["cpuAverage"] = 0, 20
+        self.assertIn("cpuAverage rose", bench.regressions(runs, labels, 10)[0])
+        runs[0]["instructionsPerSecondM"], runs[1]["instructionsPerSecondM"] = 100, 105
+        self.assertEqual(bench.regressions(runs, labels, 10), [])
+
     def run_bench(self, scenario, receipt_bytes=None):
         report = {
             "startedNS": 1_000_000_000, "endedNS": 2_000_000_000,

@@ -847,8 +847,8 @@ struct TrafficWindow: View {
 
     private var emptyState: some View {
         let idle = capture.phase == .idle && !store.hasRows && !store.hasFilter
-        let port = store.hasFilter && !offlineOnly ? LocalhostPort.named(in: store.filter) : nil
-        let text = emptyText
+        let port = offlineOnly ? nil : store.query.localhostPort
+        let text = emptyText(port: port)
         return VStack(spacing: 14) {
             VStack(spacing: 5) {
                 Text(text.title)
@@ -890,7 +890,7 @@ struct TrafficWindow: View {
 
     /// The empty table's title and message. A filter or a pause decides the title before the capture's phase;
     /// an empty scope decides the message first.
-    private var emptyText: (title: String, message: String) {
+    private func emptyText(port: UInt16?) -> (title: String, message: String) {
         let paused = previewPaused || capture.currentPolicy?.paused == true
         let title = store.hasFilter ? "No matches" : paused ? "Capture paused" : capture.phase == .live ? "Listening" : "No traffic yet"
         let message: String
@@ -898,9 +898,9 @@ struct TrafficWindow: View {
         case _ where store.hasScope && store.scopedCount == 0: message = "No retained requests for \(store.scope.title)."
         case _ where store.query.searchesFullBodies && store.bodySearchCoverage != BodySearchCoverage():
             message = "No matches in the text searched. Some bodies couldn’t be searched in full."
-        case _ where !offlineOnly && LocalhostPort.named(in: store.filter).map(capture.isWatching) == true:
+        case _ where port.map(capture.isWatching) == true:
             message = "Watching this port. Reload or restart the client, because connections that are already open aren’t captured."
-        case _ where !offlineOnly && LocalhostPort.named(in: store.filter).map(capture.canOfferWatch) == true:
+        case _ where port.map(capture.canOfferWatch) == true:
             message = "All Apps skips localhost. Watch this port to capture requests from any app to it."
         case _ where store.hasFilter: message = "No requests match this filter."
         case _ where paused: message = "Resume capture to add new requests."

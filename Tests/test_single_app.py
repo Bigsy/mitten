@@ -22,8 +22,8 @@ app_installer = load_script('install_app', 'Scripts/install-app.py')
 
 
 class SingleAppInstallTests(unittest.TestCase):
-    def test_build_key_tracks_shipped_cli_and_agent_skill_sources_and_modes(self):
-        sources = ('Scripts/mitten', 'Scripts/bundle-cli.py', 'skills/mitten/SKILL.md',
+    def test_build_key_tracks_shipped_sample_cli_and_agent_skill_sources_and_modes(self):
+        sources = ('Fixtures/Parcel Sample.mitten', 'Scripts/mitten', 'Scripts/bundle-cli.py', 'skills/mitten/SKILL.md',
                    'docs/cli.md', 'docs/cli-output-v1.schema.json', 'docs/cli-saved-output-v1.schema.json',
                    'docs/cli-websocket-output-v1.schema.json',
                    'docs/local-project-session.md', 'docs/proxy-listener.md')
@@ -458,11 +458,12 @@ class SingleAppSigningTests(unittest.TestCase):
                     self.assertFalse((root / 'signed').exists())
 
     def test_archive_signs_bundled_code_and_records_the_launcher_before_host_signing(self):
-        for with_sparkle in (False, True):
-            with self.subTest(with_sparkle=with_sparkle):
-                self.verify_archive_signing(with_sparkle=with_sparkle)
+        self.verify_archive_signing()
 
-    def verify_archive_signing(self, *, with_sparkle):
+    def test_archive_rechecks_mitmdump_after_runtime_signing(self):
+        self.verify_archive_signing(change_engine=True)
+
+    def verify_archive_signing(self, *, change_engine=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             output = root / 'signed'
@@ -491,17 +492,24 @@ class SingleAppSigningTests(unittest.TestCase):
                         module.write_bytes(b'launcher after module signing')
                     elif args[-1] == runtime:
                         module.write_bytes(b'launcher after enclosing runtime signing')
+                        if change_engine:
+                            (runtime / 'Contents/MacOS/mitmdump').write_bytes(b'changed during signing')
                     elif args[-1] == product:
                         expected = hashlib.sha256(module.read_bytes()).hexdigest()
                         self.assertEqual(json.loads((product / receipt).read_bytes())['module_sha256'], expected)
                         host_signed = True
                 return subprocess.CompletedProcess(args, 0, stderr='Authority=Developer ID Application: Fixture\n')
 
-            with (assembled_app(signer, root, with_sparkle=with_sparkle) as app,
+            with (assembled_app(signer, root) as app,
                   patch.object(signer, 'verified_profile', side_effect=profiles),
                   patch.object(signer.subprocess, 'check_output', return_value=identities),
                   patch.object(signer, 'run', side_effect=run),
                   patch('builtins.print')):
+                if change_engine:
+                    with self.assertRaisesRegex(ValueError, 'embedded-engine.json'):
+                        signer.sign(app, output, host, extension)
+                    self.assertFalse(host_signed)
+                    return
                 source_receipt = (app / receipt).read_bytes()
                 signer.sign(app, output, host, extension)
                 self.assertTrue(host_signed)
@@ -512,11 +520,6 @@ class SingleAppSigningTests(unittest.TestCase):
                 source['module_sha256'] = archived['module_sha256']
                 self.assertEqual(source, archived)
                 targets = [command[-1] for command in signing_commands]
-                if not with_sparkle:
-                    self.assertFalse(sparkle.exists())
-                    self.assertNotIn(sparkle, targets)
-                    self.assertFalse(any(sparkle in target.parents for target in targets))
-                    return
                 helpers = [sparkle / 'Versions/B' / component for component in (
                     'XPCServices/Installer.xpc', 'XPCServices/Downloader.xpc', 'Autoupdate', 'Updater.app')]
                 self.assertEqual([target for target in targets if sparkle in target.parents], helpers)

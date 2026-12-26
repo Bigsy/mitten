@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -63,10 +64,11 @@ DEFAULT = [name for name in SCENARIOS if name not in ("stored", "filter-fullbody
 
 
 def percentile(values, fraction):
+    """Nearest rank, with ranks starting at one."""
     if not values:
         return None
     ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, max(0, int(round(fraction * len(ordered) + 0.5)) - 1))]
+    return ordered[max(0, math.ceil(fraction * len(ordered)) - 1)]
 
 
 def preview_pid(executable: Path, token: str):
@@ -296,17 +298,23 @@ def regressions(results, labels, limit):
     """Where the last build does more work than the first by over `limit` percent, and any run that lost frames."""
     problems = []
     for scenario in dict.fromkeys(r["scenario"] for r in results):
+        if limit is None:
+            continue
+
         def middle(label, key):
             values = [r.get(key) for r in results if r["scenario"] == scenario and r["build"] == label]
-            values = [value for value in values if value is not None]
-            return statistics.median(values) if values else None
+            if not values or any(value is None or not math.isfinite(value) for value in values):
+                return None
+            return statistics.median(values)
         # Instructions are the steadier measure. A guest reports none, so CPU time stands in there.
         for key in ("instructionsPerSecondM", "cpuAverage"):
             before, after = middle(labels[0], key), middle(labels[-1], key)
-            if before and after:
+            if before is not None and after is not None:
                 if after > before * (1 + limit / 100):
                     problems.append(f"{scenario}: {key} rose from {before:g} to {after:g}")
                 break
+        else:
+            problems.append(f"{scenario}: insufficient measurements to compare {labels[0]} and {labels[-1]}")
     for result in results:
         if delivery := result.get("delivery"):
             planned, applied = delivery["plannedFrames"], delivery["appliedFrames"]
@@ -337,10 +345,29 @@ def main():
         return 0
     if not args.app:
         parser.error("give at least one --app LABEL=PATH")
+    if args.repeats < 1:
+        parser.error("--repeats must be positive")
+    if not 5 <= args.seconds <= 600:
+        parser.error("--seconds must be between 5 and 600")
+    if args.fail_over is not None:
+        if not math.isfinite(args.fail_over) or args.fail_over < 0:
+            parser.error("--fail-over must be a finite nonnegative percentage")
+        if len(args.app) < 2:
+            parser.error("--fail-over requires at least two --app arguments")
     apps = []
+    labels = []
     for item in args.app:
         label, _, path = item.partition("=")
-        apps.append((label, Path(path).resolve(strict=True)))
+        label = label.strip()
+        if not label or "/" in label or not path.strip():
+            parser.error("expected --app LABEL=PATH with a nonempty label, no slash in the label and a path")
+        if label in labels:
+            parser.error(f"duplicate --app label: {label}")
+        labels.append(label)
+        apps.append((label, Path(path).resolve()))
+    for _, app in apps:
+        if not (app / "Contents/MacOS/Mitten").is_file():
+            parser.error(f"missing Mitten executable in {app}")
     output = (args.output or Path(tempfile.mkdtemp(prefix="mitten-bench-"))).resolve()
     output.mkdir(parents=True, exist_ok=True)
     results = []
@@ -364,10 +391,10 @@ def main():
                       f" outcome {delivery.get('outcome', 'n/a')} load {result['loadAverage']}"
                       f" visible {result['window']['visibleAtStart']}", flush=True)
                 (output / "results.json").write_text(json.dumps(results, indent=1))
-    table = summarise(results, [label for label, _ in apps])
+    table = summarise(results, labels)
     (output / "summary.md").write_text(table + "\n")
     print(f"\n{table}\n\nResults: {output}")
-    problems = regressions(results, [label for label, _ in apps], args.fail_over if args.fail_over is not None else float("inf"))
+    problems = regressions(results, labels, args.fail_over)
     for problem in problems:
         print(f"Regression: {problem}")
     return 1 if failures or problems else 0

@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TEAM = 'HD342US4ZN'
 HOST = 'com.hedworth.Mitten'
 EXTENSION = HOST + '.NetworkExtension'
+PROVIDER = f'Contents/Library/SystemExtensions/{EXTENSION}.systemextension'
+ENGINE = 'Contents/Helpers/mitmproxy.app/Contents/MacOS/mitmdump'
 EXTENSION_VERSION = '3.1'
 # Never reuse a provider build number when the provider changes.
 EXTENSION_BUILD = 15

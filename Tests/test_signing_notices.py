@@ -30,7 +30,7 @@ class SigningNoticesTests(unittest.TestCase):
 
     def test_exact_materials_pass_preflight_and_reach_identity_lookup(self):
         with tempfile.TemporaryDirectory() as temporary, assembled_app(signer, Path(temporary)) as app:
-            signer.check_notices(app, with_sparkle=False)
+            signer.check_notices(app)
             with patch.object(signer.subprocess, 'check_output', side_effect=RuntimeError('identity sentinel')):
                 with self.assertRaisesRegex(RuntimeError, 'identity sentinel'):
                     signer.sign(app, app.parent / 'signed', app.parent / 'host', app.parent / 'extension')
@@ -38,7 +38,7 @@ class SigningNoticesTests(unittest.TestCase):
     def test_sparkle_notice_must_be_present_and_byte_exact(self):
         for contents in (None, b'', b'changed'):
             with self.subTest(contents=contents), tempfile.TemporaryDirectory() as temporary:
-                with assembled_app(signer, Path(temporary), with_sparkle=True) as app:
+                with assembled_app(signer, Path(temporary)) as app:
                     path = app / 'Contents/Resources/Sparkle-LICENSE.txt'
                     if contents is None:
                         path.unlink()
@@ -47,14 +47,14 @@ class SigningNoticesTests(unittest.TestCase):
                     self.rejected(app, 'third-party notice Sparkle-LICENSE.txt')
 
     def test_invalid_sparkle_framework_entry_is_rejected_before_identity_lookup(self):
-        for entry in ('file', 'dangling symlink'):
+        for entry in ('missing', 'file', 'dangling symlink'):
             with self.subTest(entry=entry), tempfile.TemporaryDirectory() as temporary:
                 with assembled_app(signer, Path(temporary)) as app:
                     path = app / 'Contents/Frameworks/Sparkle.framework'
-                    path.parent.mkdir()
+                    shutil.rmtree(path)
                     if entry == 'file':
                         path.touch()
-                    else:
+                    elif entry == 'dangling symlink':
                         path.symlink_to('missing.framework')
                     self.rejected(app, 'Sparkle.framework must be a directory')
 
@@ -63,7 +63,7 @@ class SigningNoticesTests(unittest.TestCase):
                           'Autoupdate', 'Updater.app'):
             for change in ('missing', 'wrong type', 'symlink'):
                 with self.subTest(component=component, change=change), tempfile.TemporaryDirectory() as temporary:
-                    with assembled_app(signer, Path(temporary), with_sparkle=True) as app:
+                    with assembled_app(signer, Path(temporary)) as app:
                         relative = 'Versions/B/' + component
                         path = app / 'Contents/Frameworks/Sparkle.framework' / relative
                         is_bundle = path.is_dir()
@@ -125,10 +125,11 @@ class SigningNoticesTests(unittest.TestCase):
                 with self.subTest(name=name):
                     (app / 'Contents/Resources/CaptureRuntime' / name).write_bytes(
                         b'Different nonempty compiler notice\n')
-                    signer.check_notices(app, with_sparkle=False)
+                    signer.check_notices(app)
 
     def test_stale_or_missing_metadata_fails_with_matching_module(self):
-        for name, key in (('single-app.json', 'mitmproxy_rs_commit'), ('embedded-engine.json', 'mitmproxy')):
+        for name, key in (('single-app.json', 'mitmproxy_rs_commit'), ('embedded-engine.json', 'mitmproxy'),
+                          ('embedded-engine.json', 'sha256')):
             # single-app.json itself is read by sign() for the launcher check;
             # keep that manifest valid and only remove/change the provider pin.
             for value in (None, 'earlier', '0' * 40):
@@ -142,6 +143,22 @@ class SigningNoticesTests(unittest.TestCase):
                             data[key] = value
                         path.write_text(json.dumps(data))
                         self.rejected(app, name + ' is missing, invalid or stale')
+
+    def test_engine_must_match_the_recorded_executable_before_identity_lookup(self):
+        for change in ('missing', 'changed', 'not executable', 'symlink'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
+                with assembled_app(signer, Path(temporary)) as app:
+                    engine = app / 'Contents/Helpers/mitmproxy.app/Contents/MacOS/mitmdump'
+                    if change == 'missing':
+                        engine.unlink()
+                    elif change == 'changed':
+                        engine.write_bytes(b'other mitmdump')
+                    elif change == 'not executable':
+                        engine.chmod(0o644)
+                    else:
+                        target = engine.rename(app.parent / 'outside')
+                        engine.symlink_to(target)
+                    self.rejected(app, 'embedded-engine.json')
 
     def test_missing_or_invalid_engine_receipt_is_actionable(self):
         for contents in (None, b'invalid JSON', b'[]'):

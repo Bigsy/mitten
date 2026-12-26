@@ -167,19 +167,24 @@ final class WatchedPortsTests: LiveCaptureTestCase {
     func testAFilterNamesALocalhostPort() {
         for (filter, port) in [("localhost:3000", 3000), ("host:localhost:3000 method:POST", 3000), ("127.0.0.1:5173", 5173),
                                ("[::1]:8000/orders", 8000), ("http://LOCALHOST:8080/orders", 8080), ("port:3000", 3000),
+                               ("host:localhost port:443", 443), ("host:[::1]:3000", 3000),
                                ("status:4xx port:3000", 3000), ("localhost:3000 port:3000", 3000)] as [(String, UInt16)] {
-            XCTAssertEqual(LocalhostPort.named(in: filter), port, filter)
+            XCTAssertEqual(TrafficQuery(filter).localhostPort, port, filter)
         }
         for filter in ["", "localhost", "localhost:", "localhost:0", "localhost:70000", "localhost:123456", "notlocalhost:3000",
-                       "api.parcel.test:3000", "port:443", "port:x", "report:3000", "localhost:3000 localhost:5173"] {
-            XCTAssertNil(LocalhostPort.named(in: filter), filter)
+                       "body:localhost:3000", #"fullbody:"connect to localhost:3000""#, "header:http://localhost:3000",
+                       "app:localhost:3000", "host:api.parcel.test port:3000", "localhost:3000a", "localhost:3000 port:443",
+                       "host:h:443", "host:1 port:443", "host:localhost host:127.0.0.1 port:3000", "localhost:3000 [::1]:3000",
+                       "https://parcel.test/?next=http://localhost:3000", "api.parcel.test:3000", "port:443", "port:x",
+                       "report:3000", "localhost:3000 localhost:5173"] {
+            XCTAssertNil(TrafficQuery(filter).localhostPort, filter)
         }
     }
 
     func testHostAndPortSuggestionsMatchTheTrafficTheyOfferToWatch() {
         for host in ["localhost", "127.0.0.1", "[::1]"] {
             let filter = "host:\(host):3000 method:POST"
-            XCTAssertEqual(LocalhostPort.named(in: filter), 3000)
+            XCTAssertEqual(TrafficQuery(filter).localhostPort, 3000)
             let query = TrafficQuery(filter)
             var flow = TrafficFlow(id: "test", method: "POST", url: "http://\(host):3000/orders")
             XCTAssertTrue(query.matches(flow, target: nil), filter)
@@ -207,7 +212,7 @@ final class WatchedPortsTests: LiveCaptureTestCase {
         XCTAssertTrue(matches("port:80", "http://parcel.test/") && matches("port:443", "https://parcel.test/"))
         XCTAssertTrue(matches("port:443", "wss://parcel.test/live"))
         XCTAssertTrue(TrafficQuery("port:").isEmpty)
-        for invalid in ["port:0", "port:65536", "port:web"] { XCTAssertFalse(matches(invalid, "http://localhost:3000/"), invalid) }
+        for invalid in ["port:0", "port:65536", "port:web", "port:+3000"] { XCTAssertFalse(matches(invalid, "http://localhost:3000/"), invalid) }
     }
 
     func testListeningPortsSeesOnlyReachableListeners() throws {

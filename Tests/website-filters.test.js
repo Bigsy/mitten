@@ -56,6 +56,23 @@ test('metadata searches combine text, partial apps and hosts, exact methods, and
   assert.equal(parse('replay').matches({ ...order, replay: true }), true);
 });
 
+test('host and port filters agree with the destination including implicit web ports', () => {
+  const local = { ...order, host: 'localhost:8787', protocol: 'HTTP' };
+  assert.equal(parse('host:localhost:8787 method:POST').matches(local), true);
+  assert.equal(parse('port:8787').matches(local), true);
+  assert.equal(parse('host:localhost:878').matches(local), false);
+  assert.equal(parse('host:localhost:8787').matches(order), false);
+  assert.equal(parse('port:80').matches({ ...local, host: 'localhost' }), true);
+  assert.equal(parse('host:[::1]:8787').matches({ ...local, host: '[::1]:8787' }), true);
+  for (const protocol of ['HTTPS', 'WebSocket']) {
+    assert.equal(parse('host:parcel.test:443').matches({ ...order, host: 'api.parcel.test', protocol }), true);
+  }
+  for (const invalid of ['0', '65536', '87.87', '8787x']) {
+    assert.equal(parse('port:' + invalid).matches(local), false);
+  }
+  assert.equal(parse('port:').isEmpty, true);
+});
+
 test('header and body terms look at both messages and stay scoped to their content', () => {
   assert.equal(parse('header:x-request-id header:miss body:"must be positive" body:quantity').matches(order), true);
   assert.equal(parse('header:demo-order body:"must be positive').matches(order), true);

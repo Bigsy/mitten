@@ -78,9 +78,24 @@ const trafficFilters = (() => {
       flow.error, flow.replay ? 'replay' : null, pending ? 'pending' : null, failed ? 'failed' : null].join('\n'), value);
   }
 
+  function matchesPort(flow, value) {
+    if (!/^\d+$/.test(value)) return false;
+    const port = Number(value);
+    const explicit = /:(\d+)$/.exec(flow.host);
+    const destination = explicit ? Number(explicit[1]) : flow.protocol === 'HTTP' ? 80 : 443;
+    return port > 0 && port <= 65535 && port === destination;
+  }
+
+  function matchesHost(flow, value) {
+    const parts = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(value);
+    const host = flow.host.replace(/:\d+$/, '');
+    return parts ? contains(host, parts[1]) && matchesPort(flow, parts[2]) : contains(host, value);
+  }
+
   const fieldMatches = new Map([
     ['app', (flow, value) => contains(flow.app, value)],
-    ['host', (flow, value) => contains(flow.host.replace(/:\d+$/, ''), value)],
+    ['host', matchesHost],
+    ['port', matchesPort],
     ['method', (flow, value) => flow.method.toLowerCase() === value],
     ['status', (flow, value) => {
       if (/^[1-9]xx$/.test(value)) return Math.floor(flow.status / 100) === Number(value[0]);
